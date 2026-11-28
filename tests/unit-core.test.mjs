@@ -106,7 +106,7 @@ globalThis.__NEXUS_TEST__ = {
     localStorage,
     navigator: { onLine: false },
     confirm: confirmFn,
-    NEXUS_CONFIG: { xkiroGatewayUrl: '' }
+    NEXUS_CONFIG: {}
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
@@ -120,7 +120,7 @@ globalThis.__NEXUS_TEST__ = {
     'core/inventory-catalog.js',
     'core/documents-qr.js',
     'core/lens-voice.js',
-    'core/agent-calendar-xkiro.js'
+    'core/agent-calendar.js'
   ]) {
     vm.runInContext(readFileSync(resolve(root, rel), 'utf8'), context, { filename: rel });
   }
@@ -650,27 +650,6 @@ describe('Seguridad HTML/URL/CSV y respaldos de inventario (módulos core/)', ()
     assert.ok(!/script-src[^;]*'unsafe-inline'/.test(csp), 'script-src no debe permitir unsafe-inline');
     assert.ok(!/script-src[^;]*'unsafe-eval'/.test(csp), 'script-src no debe permitir unsafe-eval');
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, 'index.html no debe contener scripts inline');
-
-    const { NexusInstitutionalContext } = loadAppInternals();
-    const fakeDom = { querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
-    const fakeStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-    const httpCtx = NexusInstitutionalContext.createInstitutionalContext({
-      DOM: fakeDom,
-      location: { href: 'https://escuela.example/lab/', hostname: 'escuela.example', pathname: '/lab/' },
-      localStorage: fakeStorage,
-      navigator: { onLine: false },
-      config: { xkiroGatewayUrl: 'http://inseguro.example/api' }
-    });
-    assert.equal(httpCtx.XKIRO_API, '');
-
-    const httpsCtx = NexusInstitutionalContext.createInstitutionalContext({
-      DOM: fakeDom,
-      location: { href: 'https://escuela.example/lab/', hostname: 'escuela.example', pathname: '/lab/' },
-      localStorage: fakeStorage,
-      navigator: { onLine: false },
-      config: { xkiroGatewayUrl: 'https://gateway.escuela.example/v1/' }
-    });
-    assert.equal(httpsCtx.XKIRO_API, 'https://gateway.escuela.example/v1');
   });
 
   test('offline/v1/voice/vosk.js y su worker embebido no usan eval ni new Function (compatible con CSP estricta)', () => {

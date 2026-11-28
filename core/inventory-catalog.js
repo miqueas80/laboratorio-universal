@@ -625,31 +625,29 @@
         ...hits.slice(0, 6).map(({ r, score }) => [`Inventario: ${r.name}`, r.id, r.formula, r.physicalState, `score ${score}`].filter(Boolean).join(' · ')),
         ...docHits.slice(0, 6).map(h => `Documento: ${h.d.name}\n${String(h.chunk || '').slice(0, 900)}`)
       ].join('\n\n');
+      if (!ctx.isOpenRouterConnected?.() || typeof ctx.askOpenRouter !== 'function') return;
       const loading = DOM.createElement('div');
       loading.id = 'researchAiAnswer';
       loading.className = 'notice section';
-      loading.textContent = '🧠 xKiro está sintetizando la investigación…';
+      loading.textContent = '🧠 OpenRouter está sintetizando la investigación…';
       box.prepend(loading);
       try {
-        const out = await ctx.xkiroGenerate({
-          question: q,
+        const out = await ctx.askOpenRouter(q, {
           context: localContext,
-          useSearch: true,
-          preferReasoning: true,
-          maxTokens: 2200,
-          temperature: 0.12
+          maxTokens: 1600,
+          temperature: 0.15
         });
         if (epoch !== researchAiEpoch) return;
-        const sources = (out.sources || []).map(x => `${x.title} — ${x.url}`).join(' | ');
+        if (!out.ok) throw new Error(out.error || 'Sin respuesta externa');
         loading.className = 'result-card section';
         loading.innerHTML =
-          `<strong>🧠 Síntesis xKiro · ${escapeHtml(out.model)}</strong>` +
+          `<strong>🧠 Síntesis IA · ${escapeHtml(out.model)}</strong>` +
           `<div class="section">${escapeHtml(out.answer)}</div>` +
-          `<div class="footer-note">${sources ? 'Fuentes externas: ' + escapeHtml(sources) : 'Sin fuentes externas verificables en esta síntesis.'}</div>`;
+          '<div class="footer-note">Síntesis opcional con OpenRouter basada en el contexto local recuperado.</div>';
       } catch (e) {
         if (epoch !== researchAiEpoch) return;
         loading.className = 'notice warn section';
-        loading.textContent = 'xKiro no pudo sintetizar esta investigación: ' + (e.message || String(e)) + '. La evidencia local y web sigue disponible.';
+        loading.textContent = 'La IA externa no pudo sintetizar esta investigación: ' + (e.message || String(e)) + '. La evidencia local y web sigue disponible.';
       }
     }
 

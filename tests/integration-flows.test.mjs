@@ -103,7 +103,7 @@ globalThis.__NEXUS_INT__ = {
     indexedDB,
     navigator: { onLine: false },
     confirm: () => (typeof confirmResult === 'function' ? confirmResult() : Boolean(confirmResult)),
-    NEXUS_CONFIG: { xkiroGatewayUrl: '' }
+    NEXUS_CONFIG: {}
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
@@ -118,7 +118,7 @@ globalThis.__NEXUS_INT__ = {
     'core/inventory-catalog.js',
     'core/documents-qr.js',
     'core/lens-voice.js',
-    'core/agent-calendar-xkiro.js'
+    'core/agent-calendar.js'
   ]) {
     vm.runInContext(readFileSync(resolve(root, rel), 'utf8'), context, { filename: rel });
   }

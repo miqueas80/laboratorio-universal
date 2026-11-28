@@ -13,7 +13,7 @@ Versión Local-First/Offline-First para distribuir a escuelas técnicas y labora
 3. Cada escuela debe tener **su propia ruta o dominio HTTPS**. Las claves localStorage e IndexedDB de inventario, documentos y referencias visuales se separan por ruta. Los datos nuevos se guardan en el navegador local del operador, no se trasladan con el ZIP.
 4. Verificá que el dashboard muestre 0 registros y Documentos esté vacío. Creá un primer registro con el formulario, importá un Excel/Word compatible o cargá archivos PDF/Word/Excel para indexarlos.
 5. Prepará los motores de voz y Lens offline desde la aplicación si hace falta; requieren espacio libre. QR e inventario local no necesitan Internet.
-6. `config.js` permite configurar una URL HTTPS propia para el gateway opcional de xKiro. No incrustes contraseñas, tokens ni otras credenciales en el frontend público. Sin gateway, el núcleo local continúa operativo.
+6. `config.js` permite configurar únicamente parámetros públicos (como `googleDriveClientId` para respaldo opcional en Google Drive). No incrustes contraseñas, tokens ni secretos en el frontend público. OpenRouter se conecta de forma opcional mediante OAuth PKCE desde Ajustes; el núcleo local funciona sin conexión.
 
 No añadas documentos de la escuela ni inventarios al paquete universal: esos datos corresponden a cada institución. Un cambio de URL o ruta puede separar los datos del operador anterior; realizá respaldos.
 

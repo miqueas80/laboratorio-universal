@@ -111,7 +111,7 @@ globalThis.__NEXUS_CERT__ = {
     localStorage,
     navigator: { onLine: false },
     confirm: () => (typeof confirmResult === 'function' ? confirmResult() : Boolean(confirmResult)),
-    NEXUS_CONFIG: { xkiroGatewayUrl: '' }
+    NEXUS_CONFIG: {}
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
@@ -126,7 +126,7 @@ globalThis.__NEXUS_CERT__ = {
     'core/inventory-catalog.js',
     'core/documents-qr.js',
     'core/lens-voice.js',
-    'core/agent-calendar-xkiro.js'
+    'core/agent-calendar.js'
   ]) {
     vm.runInContext(readFileSync(resolve(root, rel), 'utf8'), context, { filename: rel });
   }
@@ -311,7 +311,7 @@ describe('Certificación P4 · Índice invertido, NEXUS Lens conservador y segur
 
     const ctx = app.ctx.buildNexusLensContext([
       { source: 'inventory', type: 'identity', value: { id: rec1.id, name: rec1.name }, confidence: 100, local: true, metadata: { match: 'exact-code', record: rec1 } },
-      { source: 'xkiro-gateway', type: 'visual-hypothesis', value: { hypothesis: 'Ácido sulfúrico H2SO4', objects: ['frasco'] }, confidence: 70, local: false, metadata: {} }
+      { source: 'external-vision', type: 'visual-hypothesis', value: { hypothesis: 'Ácido sulfúrico H2SO4', objects: ['frasco'] }, confidence: 70, local: false, metadata: {} }
     ]);
     assert.equal(ctx.status, 'confirmed');
     assert.equal(ctx.identity.record.id, 'NEXUS-X-10000');

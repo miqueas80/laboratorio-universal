@@ -966,16 +966,26 @@
       chat.insertAdjacentHTML('beforeend', `<div class="msg user">${escapeHtml(q)}</div>`);
       $('#documentAIInput').value = '';
       try {
-        const useSearch = /actualiz|actualidad|actuales|hoy|reciente|vigente|internet|web|fuera del documento/i.test(q);
-        const out = await ctx.xkiroGenerate({ question: q, currentDocument: selected, useSearch, preferReasoning: true });
+        if (!state.web) throw new Error('Activá Internet para usar la IA externa.');
+        if (!ctx.isOpenRouterConnected?.() || typeof ctx.askOpenRouter !== 'function') {
+          throw new Error('Conectá OpenRouter en Ajustes para consultar documentos con IA externa.');
+        }
+        const terms = ctx.searchTerms ? ctx.searchTerms(q) : [];
+        const excerpt = (selected.chunks || [selected.text || ''])
+          .map(text => ({ text, score: ctx.termScore ? ctx.termScore(norm(text), terms) : 0 }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 6)
+          .map(x => x.text)
+          .join('\n')
+          .slice(0, 6000);
+        const out = await ctx.askOpenRouter(q, { context: excerpt });
         if (epoch !== documentViewEpoch) return;
-        const note = useSearch
-          ? (out.grounded ? 'Fuentes externas: ' + out.sources.map(x => x.title + ' — ' + x.url).join(' | ') : 'xkiro no aportó fuentes web verificables; no se confirma actualidad.')
-          : 'Respuesta externa basada en extractos del documento seleccionado.';
+        if (!out.ok) throw new Error(out.error || 'Sin respuesta externa');
+        const note = `Respuesta externa (${out.model}) basada en extractos del documento seleccionado.`;
         chat.insertAdjacentHTML('beforeend', `<div class="msg bot">${escapeHtml(out.answer)}<div class="footer-note">${escapeHtml(note)}</div></div>`);
       } catch (e) {
         if (epoch === documentViewEpoch) {
-          chat.insertAdjacentHTML('beforeend', `<div class="msg bot">No se pudo consultar xkiro: ${escapeHtml(e.message)}. El documento sigue disponible para lectura local.</div>`);
+          chat.insertAdjacentHTML('beforeend', `<div class="msg bot">No se pudo consultar la IA externa: ${escapeHtml(e.message)}. El documento sigue disponible para lectura local.</div>`);
         }
       } finally {
         documentAIBusy = false;

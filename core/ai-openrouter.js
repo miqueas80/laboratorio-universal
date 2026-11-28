@@ -1,5 +1,5 @@
 /* NEXUS-X · Módulo opcional y desacoplado de OpenRouter OAuth PKCE (S256).
- * Proveedor de IA complementario: nunca bloquea el arranque offline-first ni altera xKiro o motores locales. */
+ * Proveedor de IA complementario: nunca bloquea el arranque offline-first ni altera los motores locales. */
 (function (root) {
   'use strict';
 
@@ -250,7 +250,7 @@
           ? 'Conectando con OpenRouter…'
           : connected
             ? (lastStatus || `Conectado · modelo por defecto: ${DEFAULT_MODEL}`)
-            : (lastStatus || 'Sin conectar · opcional (el modo local y xKiro siguen intactos)');
+            : (lastStatus || 'Sin conectar · opcional (el modo local sigue intacto)');
       }
       if (connectBtn) {
         connectBtn.hidden = connected;

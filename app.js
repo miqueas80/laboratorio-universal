@@ -24,7 +24,7 @@ const ctx = globalThis.NexusInstitutionalContext.createInstitutionalContext({
 
 const {
  $, $$, state, health, installationStore, DB_KEY, DOC_DB, DOC_STORE,
- INVENTORY_RECOVERY_KEY, MASTER_URL, XKIRO_API,
+ INVENTORY_RECOVERY_KEY, MASTER_URL,
  readStorage, writeStorage, readJsonStorage, toast, hideModal,
  initAccessibility, updateNetworkStatus, saveActivity, download,
  fetchTimeout, setView, renderRepoLabel, bindCrossTabSync
@@ -171,7 +171,7 @@ Object.assign(ctx, lensVoiceMod);
 const hardwarePanelMod = globalThis.NexusHardwarePanel?.createHardwarePanelModule(ctx) || { initHardwarePanel: () => {} };
 Object.assign(ctx, hardwarePanelMod);
 
-const agentMod = globalThis.NexusAgentCalendarXKiro.createAgentCalendarXKiroModule(ctx);
+const agentMod = globalThis.NexusAgentCalendar.createAgentCalendarModule(ctx);
 Object.assign(ctx, agentMod);
 
 const { ActionRegistry, validateAction, executeAssistantAction, calendarEvents, saveCalendarEvents } = agentMod;
@@ -192,7 +192,7 @@ async function collectDiagnostics() {
    inventory: ctx.runIntegrity(),
    documents: { loaded: state.docs.length },
    nexus: { actions: ActionRegistry.size, local: true },
-   xkiro: { gateway: XKIRO_API, status: health.xkiro?.status || 'sin comprobar', model: health.xkiro?.model || null, freeModels: health.xkiro?.freeModels || null, visionModels: health.xkiro?.visionModels || null }
+   openrouter: { connected: Boolean(ctx.isOpenRouterConnected?.()) }
   };
   const probe = 'nexus_x_storage_probe_' + Date.now();
   try {
@@ -231,7 +231,7 @@ async function collectDiagnostics() {
    else {
     const scope = new URL(registration?.scope || './', location.href);
     const name = 'nexus-x-shell:' + encodeURIComponent(scope.pathname) + ':' + APP_VERSION;
-    const required=['./','index.html','privacidad.html','app.js','config.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','inventory.json','catalogo_maestro.json','documents-manifest.json','document-worker.js','jszip.min.js','xlsx.full.min.js','jsQR.js','pdf.mjs','pdf.worker.mjs','core/security-ids.js','core/inventory-domain.js','core/calendar-domain.js','core/institutional-context.js','core/inventory-catalog.js','core/documents-qr.js','core/sync-outbox.js','core/sync-drive.js','core/ai-openrouter.js','core/lens-voice.js','core/hardware-panel.js','core/agent-calendar-xkiro.js','offline/assets.js','offline/core.js','offline/knowledge.js','offline/voice-language.js','hardware/bridge.js','hardware/monitor.js','hardware/monitor-ui.js','offline/vision-worker.js','offline/ocr-worker.js','offline/audio-worklet.js','mascot/nexus-mascot.js','mascot/nexus-boot.js','mascot/nexus-boot-fallback.js','mascot/nexus-mascot.svg','mascot/nexus-mascota-3d.webp'];
+    const required=['./','index.html','privacidad.html','app.js','config.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','inventory.json','catalogo_maestro.json','documents-manifest.json','document-worker.js','jszip.min.js','xlsx.full.min.js','jsQR.js','pdf.mjs','pdf.worker.mjs','core/security-ids.js','core/inventory-domain.js','core/calendar-domain.js','core/institutional-context.js','core/inventory-catalog.js','core/documents-qr.js','core/sync-outbox.js','core/sync-drive.js','core/ai-openrouter.js','core/lens-voice.js','core/hardware-panel.js','core/agent-calendar.js','offline/assets.js','offline/core.js','offline/knowledge.js','offline/voice-language.js','hardware/bridge.js','hardware/monitor.js','hardware/monitor-ui.js','offline/vision-worker.js','offline/ocr-worker.js','offline/audio-worklet.js','mascot/nexus-mascot.js','mascot/nexus-boot.js','mascot/nexus-boot-fallback.js','mascot/nexus-mascot.svg','mascot/nexus-mascota-3d.webp'];
     const exists = (await caches.keys()).includes(name);
     const missing = [];
     if (exists) {
@@ -261,11 +261,10 @@ function renderDiagnostics() {
   inventory: ctx.runIntegrity(),
   documents: state.docs.length,
   nexus: { actions: ActionRegistry.size },
-  xkiro: health.xkiro || { status: 'sin comprobar' },
+  openrouter: { connected: Boolean(ctx.isOpenRouterConnected?.()) },
   note: 'Ejecutá Comprobar para verificar almacenamiento, Service Worker y caché.'
  };
  $('#settingsDiag').textContent = JSON.stringify(snapshot, null, 2);
- ctx.renderXKiroSettings();
  ctx.renderStorageBreakdown?.().catch(() => {});
  const status = $('#pwaStatus');
  if (status) {
@@ -461,10 +460,8 @@ function boot() {
  bootPromise = (async () => {
   try {
    bind();
-   ctx.bindXKiroSettings();
    ctx.handleOpenRouterCallback?.().catch(() => {});
    health.boot = 'STORAGE';
-   ctx.renderXKiroSettings();
    ctx.renderActivity();
    await loadMaster();
    await ctx.loadCatalogMaster();

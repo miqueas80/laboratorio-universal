@@ -503,13 +503,7 @@
           }
         };
       }
-      return {
-        id: 'xkiro-gateway',
-        async analyze({ imageDataUrl, context }) {
-          const result = await ctx.xkiroVisionAnalyze({ imageDataUrl, context, prompt: lensVisionPrompt(), parsePayload: parseLensVisionPayload });
-          return { ...result, provider: 'xkiro-gateway' };
-        }
-      };
+      return null;
     }
 
     function lensProviderChemicalClaim(text) {
@@ -680,7 +674,7 @@
         const hasLocal = visualRows.some(e => e.local);
         return hasLocal
           ? ['hypothesis', 'Hipótesis visual local', 'La imagen aporta una propuesta; no confirma una identidad química.']
-          : ['hypothesis', 'Hipótesis externa · NO CONFIRMADA', 'xKiro aporta una segunda opinión visual; no confirma identidad ni composición.'];
+          : ['hypothesis', 'Hipótesis externa · NO CONFIRMADA', 'Un proveedor externo aporta una segunda opinión visual; no confirma identidad ni composición.'];
       }
       const rejected = context.evidences?.find(e => e.type === 'visual-rejection');
       if (context.status === 'unknown' && rejected) return ['empty', 'Sin evidencia suficiente', 'NEXUS rechazó la mejor coincidencia en lugar de inventar una identificación.'];

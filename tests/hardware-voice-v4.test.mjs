@@ -226,7 +226,7 @@ test('Integración ActionRegistry + nexusAgentTurn: hardware ESP32, Voice V4 y c
     'core/calendar-domain.js',
     'offline/voice-language.js',
     'hardware/bridge.js',
-    'core/agent-calendar-xkiro.js'
+    'core/agent-calendar.js'
   ]);
 
   const spoken = [];
@@ -256,7 +256,7 @@ test('Integración ActionRegistry + nexusAgentTurn: hardware ESP32, Voice V4 y c
     agentAudit: [],
     docIndexReady: true
   };
-  const health = { documents: 'disponible', xkiro: { status: 'desactivado' }, errors: [] };
+  const health = { documents: 'disponible', errors: [] };
   const el = () => ({ textContent: '', innerHTML: '', value: '', classList: { toggle() {}, add() {}, remove() {} }, focus() {}, setAttribute() {} });
   const ctx = {
     $: el,
@@ -266,8 +266,6 @@ test('Integración ActionRegistry + nexusAgentTurn: hardware ESP32, Voice V4 y c
     health,
     installationStore: { getItem: () => null, setItem() {} },
     externalRequests: new Set(),
-    XKIRO_API: '',
-    XKIRO_GATEWAY_HOST: '',
     writeStorage() {},
     readJsonStorage: (_k, d) => d,
     toast() {},
@@ -289,7 +287,7 @@ test('Integración ActionRegistry + nexusAgentTurn: hardware ESP32, Voice V4 y c
     stopLensCamera: () => { calls.stopLens++; }
   };
 
-  const agent = env.NexusAgentCalendarXKiro.createAgentCalendarXKiroModule(ctx);
+  const agent = env.NexusAgentCalendar.createAgentCalendarModule(ctx);
   assert.ok(agent.ActionRegistry.has('read_hardware_sensor'));
   assert.ok(agent.ActionRegistry.has('set_hardware_led'));
 
@@ -336,7 +334,7 @@ test('Comandos de voz de modo internet (ON/OFF): variantes, disparo de handler U
     'core/calendar-domain.js',
     'offline/voice-language.js',
     'hardware/bridge.js',
-    'core/agent-calendar-xkiro.js'
+    'core/agent-calendar.js'
   ]);
 
   const spoken = [];
@@ -369,7 +367,7 @@ test('Comandos de voz de modo internet (ON/OFF): variantes, disparo de handler U
     agentAudit: [],
     docIndexReady: true
   };
-  const health = { documents: 'disponible', xkiro: { status: 'desactivado' }, errors: [] };
+  const health = { documents: 'disponible', errors: [] };
   const dummyEl = () => ({ textContent: '', innerHTML: '', value: '', classList: { toggle() {}, add() {}, remove() {} }, focus() {}, setAttribute() {} });
 
   const ctx = {
@@ -380,8 +378,6 @@ test('Comandos de voz de modo internet (ON/OFF): variantes, disparo de handler U
     health,
     installationStore: { getItem: () => null, setItem() {} },
     externalRequests: new Set(),
-    XKIRO_API: '',
-    XKIRO_GATEWAY_HOST: '',
     writeStorage() {},
     readJsonStorage: (_k, d) => d,
     toast() {},
@@ -401,7 +397,7 @@ test('Comandos de voz de modo internet (ON/OFF): variantes, disparo de handler U
     renderDriveSyncUI: async () => { driveUiUpdates++; }
   };
 
-  const agent = env.NexusAgentCalendarXKiro.createAgentCalendarXKiroModule(ctx);
+  const agent = env.NexusAgentCalendar.createAgentCalendarModule(ctx);
   // Mismo handler manual de app.js
   webToggleBtn.onclick = () => { agent.setInternetMode(!state.web, { silent: true }); };
 
@@ -475,7 +471,7 @@ test('Comando de voz sincronizar documentos con Google Drive: variantes, avisos 
     'core/calendar-domain.js',
     'offline/voice-language.js',
     'hardware/bridge.js',
-    'core/agent-calendar-xkiro.js'
+    'core/agent-calendar.js'
   ]);
 
   const syncCalls = [];
@@ -492,7 +488,7 @@ test('Comando de voz sincronizar documentos con Google Drive: variantes, avisos 
     agentAudit: [],
     docIndexReady: true
   };
-  const health = { documents: 'disponible', xkiro: { status: 'desactivado' }, errors: [] };
+  const health = { documents: 'disponible', errors: [] };
   const dummyEl = () => ({ textContent: '', innerHTML: '', value: '', classList: { toggle() {}, add() {}, remove() {} }, focus() {}, setAttribute() {} });
 
   const ctx = {
@@ -503,8 +499,6 @@ test('Comando de voz sincronizar documentos con Google Drive: variantes, avisos 
     health,
     installationStore: { getItem: () => null, setItem() {} },
     externalRequests: new Set(),
-    XKIRO_API: '',
-    XKIRO_GATEWAY_HOST: '',
     writeStorage() {},
     readJsonStorage: (_k, d) => d,
     toast() {},
@@ -528,7 +522,7 @@ test('Comando de voz sincronizar documentos con Google Drive: variantes, avisos 
     }
   };
 
-  const agent = env.NexusAgentCalendarXKiro.createAgentCalendarXKiroModule(ctx);
+  const agent = env.NexusAgentCalendar.createAgentCalendarModule(ctx);
 
   // 1) Internet OFF -> avisa que primero hay que activar internet y NO invoca syncNow
   state.web = false;

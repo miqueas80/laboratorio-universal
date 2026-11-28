@@ -37,24 +37,6 @@
     const CATALOG_URL = 'catalogo_maestro.json';
     const DOC_MANIFEST_URL = './documents-manifest.json';
     const DOC_FETCH_TIMEOUT = 30000;
-    const XKIRO_API = (() => {
-      const raw = String(config?.xkiroGatewayUrl || '').trim().replace(/\/+$/, '');
-      if (!raw) return '';
-      try {
-        const parsed = new URL(raw);
-        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return '';
-        return parsed.href.replace(/\/+$/, '');
-      } catch {
-        return '';
-      }
-    })();
-    const XKIRO_GATEWAY_HOST = (() => {
-      try { return new URL(XKIRO_API).hostname; }
-      catch { return 'gateway-no-configurado'; }
-    })();
-
-    // Eliminar credenciales heredadas; el secreto sólo pertenece al Worker.
-    try { installationStore.removeItem('nexus_xkiro_api_key_v1'); } catch {}
 
     const health = { storage: 'sin comprobar', documents: 'sin comprobar', errors: [], boot: 'BOOT' };
 
@@ -194,7 +176,7 @@
         inventorySearch: 'Buscar inventario',
         researchInput: 'Consulta de investigación',
         aiInput: 'Orden para NEXUS',
-        documentAIInput: 'Pregunta a xkiro sobre el documento',
+        documentAIInput: 'Pregunta a la IA sobre el documento',
         locationFilter: 'Filtrar por ubicación',
         statusFilter: 'Filtrar por vencimiento',
         qrCameraSelect: 'Elegir cámara',
@@ -313,24 +295,11 @@
       if (external && (!state.web || !navigator.onLine)) {
         throw new Error('Internet desactivado o sin conexión; NEXUS sigue local.');
       }
-      const gateway = Boolean(XKIRO_API) && target.origin === new URL(XKIRO_API).origin;
-      let model = '';
-      if (gateway && options.body) {
-        try { model = JSON.parse(options.body).model || ''; } catch {}
-      }
-      if (gateway && ctx.getXKiroRetryAt?.() > Date.now()) {
-        throw new Error('xKiro HTTP 429: backoff activo');
-      }
       const c = new AbortController();
       const t = setTimeout(() => c.abort(), ms);
       if (external) externalRequests.add(c);
       try {
-        const response = await fetch(url, { ...options, signal: c.signal });
-        if (gateway) {
-          if (response.status === 429) ctx.setXKiroRetryAt?.(Date.now() + retryDelay(response.headers.get('Retry-After')));
-          if (model && response.status === 503) ctx.markXKiroModelUnavailable?.(model);
-        }
-        return response;
+        return await fetch(url, { ...options, signal: c.signal });
       } finally {
         clearTimeout(t);
         externalRequests.delete(c);
@@ -385,8 +354,6 @@
       CATALOG_URL,
       DOC_MANIFEST_URL,
       DOC_FETCH_TIMEOUT,
-      XKIRO_API,
-      XKIRO_GATEWAY_HOST,
       APP_VERSION: appVersion,
       health,
       state,

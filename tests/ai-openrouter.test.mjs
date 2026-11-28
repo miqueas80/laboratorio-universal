@@ -190,3 +190,22 @@ test('CSP y Service Worker: habilita https://openrouter.ai en connect-src y Netw
   assert.ok(sw.includes('./core/ai-openrouter.js'));
   assert.ok(sw.includes("url.hostname==='openrouter.ai'"));
 });
+
+test('Limpieza total: no existen referencias residuales a xkiro en código fuente, configuración ni interfaz', () => {
+  const files = [
+    'app.js',
+    'config.js',
+    'index.html',
+    'sw.js',
+    'README.md',
+    ...fs.readdirSync(path.join(ROOT, 'core')).map(f => path.join('core', f)),
+    ...fs.readdirSync(path.join(ROOT, 'hardware')).map(f => path.join('hardware', f)),
+    ...fs.readdirSync(path.join(ROOT, 'mascot')).filter(f => f.endsWith('.js')).map(f => path.join('mascot', f)),
+    ...fs.readdirSync(path.join(ROOT, 'offline')).filter(f => f.endsWith('.js')).map(f => path.join('offline', f))
+  ];
+  for (const rel of files) {
+    assert.doesNotMatch(rel, /xkiro/i, `Nombre de archivo residual encontrado: ${rel}`);
+    const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.doesNotMatch(content, /xkiro/i, `Referencia residual a xkiro encontrada en: ${rel}`);
+  }
+});
