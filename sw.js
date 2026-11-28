@@ -9,7 +9,7 @@ const CORE=['./','./index.html','./privacidad.html','./app.js','./config.js','./
  './icon-192.png','./icon-512.png','./inventory.json','./catalogo_maestro.json','./documents-manifest.json','./document-worker.js',
  './jszip.min.js','./xlsx.full.min.js','./jsQR.js',
  './pdf.mjs','./pdf.worker.mjs','./core/security-ids.js','./core/inventory-domain.js','./core/calendar-domain.js',
- './core/institutional-context.js','./core/inventory-catalog.js','./core/documents-qr.js','./core/sync-outbox.js','./core/sync-drive.js','./core/lens-voice.js','./core/hardware-panel.js','./core/agent-calendar-xkiro.js',
+ './core/institutional-context.js','./core/inventory-catalog.js','./core/documents-qr.js','./core/sync-outbox.js','./core/sync-drive.js','./core/ai-openrouter.js','./core/lens-voice.js','./core/hardware-panel.js','./core/agent-calendar-xkiro.js',
  './offline/assets.js','./offline/core.js','./offline/knowledge.js','./offline/voice-language.js',
  './hardware/bridge.js','./hardware/monitor.js','./hardware/monitor-ui.js',
  './offline/vision-worker.js','./offline/ocr-worker.js','./offline/audio-worklet.js',
@@ -36,8 +36,8 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
  const request=event.request;
  const url=new URL(request.url);
- // NetworkOnly estricto para Google Identity Services, OAuth y Drive API (nunca cachear tokens ni tráfico remoto).
- if(url.hostname==='accounts.google.com'||url.hostname==='oauth2.googleapis.com'||url.hostname==='www.googleapis.com'||url.hostname.endsWith('.googleapis.com'))return;
+ // NetworkOnly estricto para Google Identity Services, OAuth, Drive API y OpenRouter (nunca cachear tokens ni tráfico remoto).
+ if(url.hostname==='accounts.google.com'||url.hostname==='oauth2.googleapis.com'||url.hostname==='www.googleapis.com'||url.hostname.endsWith('.googleapis.com')||url.hostname==='openrouter.ai')return;
  if(request.method!=='GET')return;
  if(url.origin!==SCOPE.origin||!url.pathname.startsWith(SCOPE.pathname))return;
  const clean=new URL(url);clean.search='';clean.hash='';
