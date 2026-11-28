@@ -5,7 +5,7 @@ importScripts('./offline/assets.js');
 const SCOPE=new URL(self.registration.scope);
 const PREFIX='nexus-x-shell:'+encodeURIComponent(SCOPE.pathname)+':';
 const CACHE=PREFIX+VERSION;
-const CORE=['./','./index.html','./app.js','./config.js','./manifest.webmanifest','./icon.svg',
+const CORE=['./','./index.html','./privacidad.html','./app.js','./config.js','./manifest.webmanifest','./icon.svg',
  './icon-192.png','./icon-512.png','./inventory.json','./catalogo_maestro.json','./documents-manifest.json','./document-worker.js',
  './jszip.min.js','./xlsx.full.min.js','./jsQR.js',
  './pdf.mjs','./pdf.worker.mjs','./core/security-ids.js','./core/inventory-domain.js','./core/calendar-domain.js',
@@ -49,7 +49,7 @@ self.addEventListener('fetch',event=>{
   })());return;
  }
  // HTML y lectores pertenecen a la misma versión. No actualizar archivos sueltos.
- const target=request.mode==='navigate'?new URL('./index.html',SCOPE).href:clean.href;
+ const target=request.mode==='navigate'?(URLS.has(clean.href)&&clean.pathname.endsWith('.html')?clean.href:new URL('./index.html',SCOPE).href):clean.href;
  if(!URLS.has(target))return;
  event.respondWith((async()=>{
   const cached=await (await caches.open(CACHE)).match(target);
