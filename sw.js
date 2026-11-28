@@ -9,8 +9,9 @@ const CORE=['./','./index.html','./app.js','./config.js','./manifest.webmanifest
  './icon-192.png','./icon-512.png','./inventory.json','./catalogo_maestro.json','./documents-manifest.json','./document-worker.js',
  './jszip.min.js','./xlsx.full.min.js','./jsQR.js',
  './pdf.mjs','./pdf.worker.mjs','./core/security-ids.js','./core/inventory-domain.js','./core/calendar-domain.js',
- './core/institutional-context.js','./core/inventory-catalog.js','./core/documents-qr.js','./core/lens-voice.js','./core/agent-calendar-xkiro.js',
- './offline/assets.js','./offline/core.js','./offline/knowledge.js',
+ './core/institutional-context.js','./core/inventory-catalog.js','./core/documents-qr.js','./core/lens-voice.js','./core/hardware-panel.js','./core/agent-calendar-xkiro.js',
+ './offline/assets.js','./offline/core.js','./offline/knowledge.js','./offline/voice-language.js',
+ './hardware/bridge.js','./hardware/monitor.js','./hardware/monitor-ui.js',
  './offline/vision-worker.js','./offline/ocr-worker.js','./offline/audio-worklet.js',
  './mascot/nexus-mascot.js','./mascot/nexus-boot.js','./mascot/nexus-boot-fallback.js','./mascot/nexus-mascot.svg','./mascot/nexus-mascota-3d.webp'];
 const URLS=new Set(CORE.map(path=>new URL(path,SCOPE).href));

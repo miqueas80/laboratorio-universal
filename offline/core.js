@@ -82,7 +82,9 @@
    'preparar','revisar','expo','ácido nítrico','ácido clorhídrico','ácido sulfúrico',
    'hidróxido','sodio','potasio','reactivo','probeta','pipeta','bureta','matraz',
    'erlenmeyer','vaso','microscopio','balanza','agitador','mechero','y','a','al','el','la',
-   'los','las','de','en','para','con','que','quiero','necesito','ver','sobre','su','nuestro','haceme'];
+   'los','las','de','en','para','con','que','quiero','necesito','ver','sobre','su','nuestro','haceme',
+   'temperatura','grados','presión','presion','hectopascales','humedad','foco','focos','led','leds','luz','luces',
+   'uno','dos','primero','primer','segundo','encender','encendé','enciende','activar','desactivar','revisá','medí','cuánto','cuántos'];
   const clean=t=>String(t).toLowerCase().replace(/[^a-záéíóúüñ\s]/g,' ').replace(/\s+/g,' ').trim();
   const phrases=[
     'nexus abrí inventario','nexus mostrame el inventario','nexus poneme el inventario',
@@ -106,7 +108,10 @@
     'nexus agregá una tarea','nexus analizá esto','nexus analizá la cámara',
     'nexus decime el estado del sistema','nexus quiero saber la ubicación',
     'nexus cuántos registros tenemos','nexus abrir inventario',
-    'nexus cerrar la cámara','nexus mostrámelo','nexus abrí la ficha'
+    'nexus cerrar la cámara','nexus mostrámelo','nexus abrí la ficha',
+    'nexus revisá temperatura','nexus revisá la temperatura','nexus cuántos grados hay',
+    'nexus revisá humedad','nexus revisá presión','nexus prendé foco uno','nexus apagá foco uno',
+    'nexus prendé foco dos','nexus apagá foco dos','nexus encendé el primer foco','nexus apagá el segundo foco'
   ];
   // Conservar el límite histórico del diccionario dinámico para evitar
   // modelos enormes, y no inventar clases de sustancias ajenas al inventario.

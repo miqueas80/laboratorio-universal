@@ -682,6 +682,11 @@
       m = n.match(/^(?:confirmo\s+)?(?:elimina|eliminar|borra|borrar|quita|quitar)\s+(?:el\s+)?(?:evento|recordatorio)\s+(?:del\s+)?(\d{4}-\d{2}-\d{2})\s+(.+)\s+confirm(?:o|ar)?$/);
       if (m) return { action: 'delete_calendar_event', date: m[1], text: m[2].trim().replace(/\s+confirm(?:o|ar)?$/, ''), confirm: true };
       if (/^(?:abrir|abre|abrime)\s+(?:la\s+)?busqueda(?:\s+de\s+internet|web)?$/.test(n)) return { action: 'open_view', query: 'research' };
+      if (/^(?:no|nunca|jamas|evita|evitar)\b/.test(n)) return null;
+      const v4 = globalThis.NexusVoiceLanguage?.plan?.(n);
+      if (v4) return v4;
+      const hw = globalThis.NexusHardware?.parseCommand?.(n);
+      if (hw) return hw;
       m = n.match(/^(?:buscar|busca|consulta|consultar)\s+(.+)$/);
       if (m) return { action: 'research', query: m[1].trim() };
       if (/^(?:sincroniza|sincronizar|actualiza|actualizar)\s+(?:el\s+)?repositorio/.test(n)) return { action: 'sync_repository' };
@@ -775,11 +780,22 @@
         const names = { dashboard: 'inicio', inventory: 'inventario', research: 'investigación', ai: 'NEXUS IA', documents: 'documentos', reports: 'informes', settings: 'ajustes' };
         return `Listo. Abrí ${names[action.view || action.query] || 'el módulo solicitado'}.`;
       }
+      if (action.action === 'read_hardware_sensor') {
+        const d = result.data;
+        if (!d) return 'La ESP32 no devolvió una lectura.';
+        const labels = { temperature: 'temperatura', pressure: 'presión atmosférica', humidity: 'humedad relativa' };
+        const value = String(d.value).replace('.', ',');
+        return `La ${labels[d.metric] || 'medición'} medida por la ESP32 es ${value} ${d.unit}.`;
+      }
+      if (action.action === 'set_hardware_led') {
+        const d = result.data;
+        return d ? `Foco ${d.id} ${d.on ? 'encendido' : 'apagado'} y confirmado por la ESP32.` : 'La ESP32 no confirmó el cambio del foco.';
+      }
       if (action.action === 'sequence') return result.ok ? 'Listo. Ejecuté toda la secuencia.' : 'No pude completar toda la secuencia.';
       return result.ok ? 'Listo.' : 'No pude completar la orden.';
     }
 
-    const NEXUS_AGENT_ACTIONS = new Set(['open_view', 'search_inventory', 'open_item', 'search_documents', 'open_document', 'research', 'open_qr', 'start_camera', 'stop_camera', 'analyze_camera', 'open_lens', 'start_lens_camera', 'stop_lens_camera', 'analyze_lens_camera', 'identify_lens_code', 'get_lens_context', 'open_calendar', 'create_calendar_event', 'delete_calendar_event', 'sync_repository', 'export_inventory', 'export_report', 'toggle_web', 'status', 'diagnostics', 'clear_chat', 'start_voice', 'stop_voice', 'web_search', 'get_inventory', 'create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'get_documents', 'get_activity', 'get_state', 'sequence']);
+    const NEXUS_AGENT_ACTIONS = new Set(['open_view', 'search_inventory', 'open_item', 'search_documents', 'open_document', 'research', 'open_qr', 'start_camera', 'stop_camera', 'analyze_camera', 'open_lens', 'start_lens_camera', 'stop_lens_camera', 'analyze_lens_camera', 'identify_lens_code', 'get_lens_context', 'open_calendar', 'create_calendar_event', 'delete_calendar_event', 'sync_repository', 'export_inventory', 'export_report', 'toggle_web', 'status', 'diagnostics', 'clear_chat', 'start_voice', 'stop_voice', 'web_search', 'get_inventory', 'create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'get_documents', 'get_activity', 'get_state', 'read_hardware_sensor', 'set_hardware_led', 'sequence']);
     const NEXUS_AGENT_TOOL_DEFS = [
       { name: 'open_view', description: 'Abrir cualquier módulo de NEXUS-X.', parameters: { type: 'object', properties: { view: { type: 'string', enum: ['dashboard', 'inventory', 'research', 'ai', 'qr', 'lens', 'documents', 'reports', 'settings'] } }, required: ['view'] } },
       { name: 'search_inventory', description: 'Buscar sustancias, materiales, fórmulas, IDs o ubicaciones en el inventario local.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
@@ -816,13 +832,15 @@
       { name: 'diagnostics', description: 'Mostrar diagnóstico detallado.', parameters: { type: 'object', properties: {}, required: [] } },
       { name: 'clear_chat', description: 'Limpiar conversación.', parameters: { type: 'object', properties: {}, required: [] } },
       { name: 'start_voice', description: 'Activar vigilancia global de voz.', parameters: { type: 'object', properties: {}, required: [] } },
-      { name: 'stop_voice', description: 'Detener vigilancia global de voz.', parameters: { type: 'object', properties: {}, required: [] } }
+      { name: 'stop_voice', description: 'Detener vigilancia global de voz.', parameters: { type: 'object', properties: {}, required: [] } },
+      { name: 'read_hardware_sensor', description: 'Leer temperatura, presión o humedad desde la ESP32 por Bluetooth local.', parameters: { type: 'object', properties: { metric: { type: 'string', enum: ['temperature', 'pressure', 'humidity'] } }, required: ['metric'] } },
+      { name: 'set_hardware_led', description: 'Encender o apagar el foco 1 o foco 2 de la ESP32 por Bluetooth local.', parameters: { type: 'object', properties: { id: { type: 'number', enum: [1, 2] }, state: { type: 'string', enum: ['on', 'off'] } }, required: ['id', 'state'] } }
     ];
 
     const ACTION_PERMISSIONS = {
       write: new Set(['create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'create_calendar_event', 'delete_calendar_event']),
       destructive: new Set(['delete_inventory_item', 'delete_calendar_event']),
-      hardware: new Set(['start_camera', 'start_lens_camera', 'start_voice']),
+      hardware: new Set(['start_camera', 'start_lens_camera', 'start_voice', 'read_hardware_sensor', 'set_hardware_led']),
       external: new Set(['web_search', 'sync_repository']),
       conditionalExternal: new Set(['analyze_camera', 'analyze_lens_camera'])
     };
@@ -1028,6 +1046,20 @@
       if (type === 'clear_chat') { state.agentHistory = []; nexusLocalContext = { entityId: '', documentPath: '', at: 0 }; $('#aiChat').innerHTML = '<div class="msg bot">Conversación reiniciada.</div>'; if (speak) ctx.speakText('Conversación reiniciada.'); return agentActionResult(action, { ok: true }, startedAt); }
       if (type === 'start_voice') { const ok = await ctx.startVoiceRecognition(); if (speak) ctx.speakText(ok ? 'Vigilancia activada.' : 'No pude activar la vigilancia.'); return agentActionResult(action, { ok: Boolean(ok) }, startedAt); }
       if (type === 'stop_voice') { ctx.stopVoiceRecognition(); if (speak) ctx.speakText('Vigilancia detenida.'); return agentActionResult(action, { ok: true }, startedAt); }
+      if (type === 'read_hardware_sensor') {
+        if (!globalThis.NexusHardware) return agentActionResult(action, { ok: false, error: 'Módulo BLE no disponible' }, startedAt);
+        const reading = await globalThis.NexusHardware.readMetric(action.metric);
+        const res = agentActionResult(action, { ok: true, data: reading }, startedAt);
+        if (speak) ctx.speakText(fastAgentAnswer(action, res));
+        return res;
+      }
+      if (type === 'set_hardware_led') {
+        if (!globalThis.NexusHardware) return agentActionResult(action, { ok: false, error: 'Módulo BLE no disponible' }, startedAt);
+        const result = await globalThis.NexusHardware.setLed(action.id, action.state === 'on');
+        const res = agentActionResult(action, { ok: true, data: result }, startedAt);
+        if (speak) ctx.speakText(fastAgentAnswer(action, res));
+        return res;
+      }
       return agentActionResult(action, { ok: false, error: 'No implementado' }, startedAt);
     }
 
