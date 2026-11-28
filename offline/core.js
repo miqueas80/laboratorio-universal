@@ -297,6 +297,13 @@
    return {...vision,ocr:{ready:false,error:error.message}};
   }
  }
+ if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+  document.addEventListener('visibilitychange',()=>{
+   if(!document.hidden)return;
+   if(!jobs.size&&visionWorker)releaseVision();
+   else if(!ocrJobs.size&&ocrWorker)releaseOcr();
+  });
+ }
  root.NexusOffline={prepare,cacheStatus,diagnostics,nativeVoice,createVoice,grammar,analyze,saveReference,releaseVision,
   recognizeText:source=>ocrRequest('recognize',source),
   releaseOcr,

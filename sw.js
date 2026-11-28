@@ -8,12 +8,15 @@ const CACHE=PREFIX+VERSION;
 const CORE=['./','./index.html','./app.js','./config.js','./manifest.webmanifest','./icon.svg',
  './icon-192.png','./icon-512.png','./inventory.json','./catalogo_maestro.json','./documents-manifest.json','./document-worker.js',
  './jszip.min.js','./xlsx.full.min.js','./jsQR.js',
- './pdf.mjs','./pdf.worker.mjs','./offline/assets.js','./offline/core.js','./offline/knowledge.js',
+ './pdf.mjs','./pdf.worker.mjs','./core/security-ids.js','./core/inventory-domain.js','./core/calendar-domain.js',
+ './core/institutional-context.js','./core/inventory-catalog.js','./core/documents-qr.js','./core/lens-voice.js','./core/agent-calendar-xkiro.js',
+ './offline/assets.js','./offline/core.js','./offline/knowledge.js',
  './offline/vision-worker.js','./offline/ocr-worker.js','./offline/audio-worklet.js',
  './mascot/nexus-mascot.js','./mascot/nexus-boot.js','./mascot/nexus-mascot.svg','./mascot/nexus-mascota-3d.webp'];
 const URLS=new Set(CORE.map(path=>new URL(path,SCOPE).href));
 // Large engines are explicitly prepared, independently of the atomic application shell.
-const MODEL_CACHE='nexus-x-models:'+encodeURIComponent(SCOPE.pathname)+':'+self.NEXUS_OFFLINE_ASSETS.version;
+const MODEL_PREFIX='nexus-x-models:'+encodeURIComponent(SCOPE.pathname)+':';
+const MODEL_CACHE=MODEL_PREFIX+self.NEXUS_OFFLINE_ASSETS.version;
 const MODEL_URLS=new Set(self.NEXUS_OFFLINE_ASSETS.files.map(file=>new URL('./offline/'+file.path,SCOPE).href));
 
 self.addEventListener('install',event=>{
@@ -26,7 +29,7 @@ self.addEventListener('install',event=>{
 self.addEventListener('activate',event=>{
  event.waitUntil((async()=>{
   const keys=await caches.keys();
-  await Promise.all(keys.filter(key=>key.startsWith(PREFIX)&&key!==CACHE).map(key=>caches.delete(key)));
+  await Promise.all(keys.filter(key=>(key.startsWith(PREFIX)&&key!==CACHE)||(key.startsWith(MODEL_PREFIX)&&key!==MODEL_CACHE)).map(key=>caches.delete(key)));
  })());
 });
 self.addEventListener('fetch',event=>{

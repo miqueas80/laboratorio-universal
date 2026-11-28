@@ -256,7 +256,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #157d93;outline-offset:3p
       <h1>Ajustes</h1>
       <p>
         Configuración segura y diagnóstico.
-        Las API Keys se guardan localmente en este navegador.
+        La autenticación y la API Key se delegan al Gateway seguro de Cloudflare, nunca se guardan en el navegador.
       </p>
     </div>
   </div>
@@ -304,6 +304,24 @@ button:focus-visible,a:focus-visible{outline:3px solid #157d93;outline-offset:3p
         <button class="btn" id="restoreInventoryBtn">
           Recuperar copia anterior
         </button>
+      </div>
+    </div>
+
+    <!-- ALMACENAMIENTO POR INSTALACIÓN -->
+    <div class="card">
+      <h2>Almacenamiento local</h2>
+      <p class="muted">
+        Uso aislado por ruta (<code>INSTALL_SCOPE</code>): documentos en IndexedDB frente a modelos offline en caché. Eliminar un documento nunca modifica el inventario.
+      </p>
+      <div id="storageBreakdown" class="notice" aria-live="polite">
+        Sin calcular todavía.
+      </div>
+      <div class="toolbar section">
+        <button class="btn" id="refreshStorageBreakdownBtn">↻ Actualizar desglose</button>
+      </div>
+      <div class="section">
+        <h3>Documentos guardados</h3>
+        <div id="settingsDocManager" class="notice">Sin documentos guardados en esta instalación.</div>
       </div>
     </div>
 
@@ -363,6 +381,14 @@ button:focus-visible,a:focus-visible{outline:3px solid #157d93;outline-offset:3p
 <script src="offline/assets.js" defer></script>
 <script src="offline/core.js" defer></script>
 <script src="offline/knowledge.js" defer></script>
+<script src="core/security-ids.js" defer></script>
+<script src="core/inventory-domain.js" defer></script>
+<script src="core/calendar-domain.js" defer></script>
+<script src="core/institutional-context.js" defer></script>
+<script src="core/inventory-catalog.js" defer></script>
+<script src="core/documents-qr.js" defer></script>
+<script src="core/lens-voice.js" defer></script>
+<script src="core/agent-calendar-xkiro.js" defer></script>
 <script src="config.js" defer></script>
 <script src="app.js" defer></script>
 <!-- Mascota experimental: autónoma; no cambia el núcleo NEXUS -->
