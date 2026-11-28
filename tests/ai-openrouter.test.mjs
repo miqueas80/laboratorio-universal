@@ -209,3 +209,85 @@ test('Limpieza total: no existen referencias residuales a xkiro en código fuent
     assert.doesNotMatch(content, /xkiro/i, `Referencia residual a xkiro encontrada en: ${rel}`);
   }
 });
+
+test('Lens multimodal OpenRouter Vision: payload con image_url + OCR, fallback en cadena ante 429 y fallback local offline', async () => {
+  const OR = loadOpenRouter();
+  const localStorage = makeStorage();
+  const sessionStorage = makeStorage();
+  const navigatorObj = { onLine: true };
+  const requests = [];
+  let mode = 'fallback_second';
+
+  const mockFetch = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    requests.push({ url: String(url), model: body.model, messages: body.messages });
+    if (mode === 'all_429') return new Response('rate limited', { status: 429 });
+    if (mode === 'fallback_second' && requests.length === 1) {
+      return new Response('rate limited', { status: 429 });
+    }
+    return new Response(JSON.stringify({
+      model: body.model,
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            title: 'Multímetro digital',
+            category: 'Instrumento electrónico',
+            description: 'Equipo de medición eléctrica portátil para voltaje, corriente y resistencia.',
+            tags: ['electrónica', 'medición', 'multímetro'],
+            details: 'Pantalla LCD, selector rotativo de rangos y puntas de prueba.',
+            safetyWarnings: ['Verificar escala antes de medir tensión alterna.'],
+            confidence: 88
+          })
+        }
+      }]
+    }), { status: 200 });
+  };
+
+  const mod = OR.createOpenRouterModule({
+    location: { href: 'https://miqueas80.github.io/laboratorio-universal/' },
+    navigator: navigatorObj,
+    localStorage,
+    sessionStorage,
+    fetch: mockFetch
+  });
+
+  const sampleImg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+
+  // 1) Sin clave conectada -> fallback transparente al motor local
+  const noAuth = await mod.analyzeImageWithOpenRouter({ imageDataUrl: sampleImg, ocrText: 'UNI-T UT33' });
+  assert.equal(noAuth.ok, false);
+  assert.equal(noAuth.fallbackToLocal, true);
+
+  // 2) Con clave: primer modelo devuelve 429, segundo modelo responde JSON Google Lens-style
+  localStorage.setItem('openrouter_api_key', 'sk-or-v1-vision-test');
+  const ok = await mod.analyzeImageWithOpenRouter({ imageDataUrl: sampleImg, ocrText: 'UNI-T UT33' });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.provider, 'openrouter-vision');
+  assert.equal(ok.attempted.length, 2);
+  assert.equal(ok.analysis.title, 'Multímetro digital');
+  assert.equal(ok.analysis.category, 'Instrumento electrónico');
+  assert.deepEqual([...ok.analysis.tags], ['electrónica', 'medición', 'multímetro']);
+  assert.equal(ok.analysis.safetyWarnings.length, 1);
+
+  // Verificar payload multimodal con image_url y texto OCR
+  const userContent = requests[1].messages[1].content;
+  assert.ok(Array.isArray(userContent));
+  assert.ok(userContent.some(p => p.type === 'image_url' && p.image_url?.url === sampleImg));
+  assert.ok(userContent.some(p => p.type === 'text' && p.text.includes('UNI-T UT33')));
+
+  // 3) Todos los modelos devuelven 429 -> fallbackToLocal: true sin romper
+  mode = 'all_429';
+  const limited = await mod.analyzeImageWithOpenRouter({ imageDataUrl: sampleImg });
+  assert.equal(limited.ok, false);
+  assert.equal(limited.rateLimited, true);
+  assert.equal(limited.fallbackToLocal, true);
+
+  // 4) Sin conexión -> fallbackToLocal: true inmediato sin llamadas de red
+  const prevReqs = requests.length;
+  navigatorObj.onLine = false;
+  const off = await mod.analyzeImageWithOpenRouter({ imageDataUrl: sampleImg });
+  assert.equal(off.ok, false);
+  assert.equal(off.offline, true);
+  assert.equal(off.fallbackToLocal, true);
+  assert.equal(requests.length, prevReqs);
+});

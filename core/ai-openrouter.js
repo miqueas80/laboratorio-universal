@@ -7,8 +7,80 @@
   const OPENROUTER_KEYS_URL = 'https://openrouter.ai/api/v1/auth/keys';
   const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
   const DEFAULT_MODEL = 'openrouter/free';
+  const DEFAULT_VISION_MODELS = Object.freeze([
+    'google/gemini-2.0-flash-exp:free',
+    'qwen/qwen2.5-vl-72b-instruct:free',
+    'meta-llama/llama-3.2-11b-vision-instruct:free',
+    'openrouter/free'
+  ]);
+  const LENS_MULTIMODAL_SYSTEM_PROMPT =
+    'Sos NEXUS Lens, un asistente visual multimodal estilo Google Lens en español.\n' +
+    'Analizá la imagen recibida (puede ser cualquier objeto, herramienta, componente electrónico, sustancia, texto, planta, fenómeno o elemento cotidiano, sin limitarte a química o física).\n' +
+    'Reglas:\n' +
+    '1. Identificá con precisión lo que se ve en la imagen.\n' +
+    '2. Detallá composición, función, características técnicas o advertencias de seguridad si aplican.\n' +
+    '3. Nunca confirmes contenido químico de un frasco sin etiqueta legible; aclaralo en safetyWarnings.\n' +
+    '4. Respondé ÚNICAMENTE con un objeto JSON válido con las claves:\n' +
+    '{"title":"Nombre principal","category":"Categoría","description":"Descripción clara en 2-3 oraciones","tags":["etiqueta1","etiqueta2"],"details":"Función, composición o características técnicas","safetyWarnings":["advertencia opcional"],"confidence":80}';
   const VERIFIER_SESSION_KEY = 'or_code_verifier';
   const API_KEY_STORAGE_KEY = 'openrouter_api_key';
+
+  function parseMultimodalLensResponse(rawText) {
+    const raw = String(rawText || '').trim();
+    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    let parsed = null;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      const start = cleaned.indexOf('{');
+      const end = cleaned.lastIndexOf('}');
+      if (start >= 0 && end > start) {
+        try { parsed = JSON.parse(cleaned.slice(start, end + 1)); } catch {}
+      }
+    }
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const title = String(parsed.title || parsed.hypothesis || parsed.name || 'Objeto identificado').trim().slice(0, 140);
+      const category = String(parsed.category || 'Objeto general').trim().slice(0, 80);
+      const description = String(parsed.description || parsed.details || '').trim().slice(0, 900);
+      const details = String(parsed.details || '').trim().slice(0, 900);
+      const tags = (Array.isArray(parsed.tags) ? parsed.tags : Array.isArray(parsed.objects) ? parsed.objects : [])
+        .map(x => String(x || '').trim()).filter(Boolean).slice(0, 8);
+      const safetyWarnings = (Array.isArray(parsed.safetyWarnings) ? parsed.safetyWarnings : Array.isArray(parsed.limitations) ? parsed.limitations : [])
+        .map(x => String(x || '').trim()).filter(Boolean).slice(0, 5);
+      const confidence = Math.max(0, Math.min(100, Math.round(Number(parsed.confidence) || 75)));
+      return {
+        title,
+        hypothesis: title,
+        category,
+        description,
+        details,
+        tags,
+        objects: tags.length ? tags : [title],
+        safetyWarnings,
+        limitations: safetyWarnings,
+        visibleText: Array.isArray(parsed.visibleText) ? parsed.visibleText.map(String) : [],
+        formulaCandidates: Array.isArray(parsed.formulaCandidates) ? parsed.formulaCandidates.map(String) : [],
+        confidence,
+        multimodal: true
+      };
+    }
+    const firstLine = cleaned.split(/\r?\n/).map(s => s.trim()).find(Boolean) || 'Objeto identificado';
+    return {
+      title: firstLine.slice(0, 120),
+      hypothesis: firstLine.slice(0, 120),
+      category: 'Análisis visual',
+      description: cleaned.slice(0, 900),
+      details: '',
+      tags: [],
+      objects: [firstLine.slice(0, 60)],
+      safetyWarnings: [],
+      limitations: [],
+      visibleText: [],
+      formulaCandidates: [],
+      confidence: 70,
+      multimodal: true
+    };
+  }
 
   function base64UrlEncode(bytes) {
     const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -239,6 +311,115 @@
       }
     }
 
+    async function analyzeImageWithOpenRouter({
+      imageDataUrl,
+      ocrText = '',
+      localContext = '',
+      models = DEFAULT_VISION_MODELS,
+      maxTokens = 900,
+      temperature = 0.15
+    } = {}) {
+      if (!imageDataUrl || !String(imageDataUrl).startsWith('data:image/')) {
+        return { ok: false, fallbackToLocal: true, error: 'Imagen inválida para análisis multimodal.' };
+      }
+      if (!navigatorObj.onLine) {
+        return { ok: false, offline: true, fallbackToLocal: true, error: 'Sin conexión: usando análisis local sin conexión.' };
+      }
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        return { ok: false, needsAuth: true, fallbackToLocal: true, error: 'OpenRouter no conectado: usando análisis local.' };
+      }
+
+      const candidates = (Array.isArray(models) && models.length ? models : DEFAULT_VISION_MODELS).filter(Boolean);
+      const userParts = [
+        {
+          type: 'text',
+          text:
+            'Identificá y describí lo que aparece en esta imagen estilo Google Lens.' +
+            (ocrText ? `\n\nTEXTO OCR DETECTADO EN LA IMAGEN:\n${String(ocrText).slice(0, 1200)}` : '') +
+            (localContext ? `\n\nCONTEXTO LOCAL (REFERENCIA):\n${String(localContext).slice(0, 1500)}` : '')
+        },
+        {
+          type: 'image_url',
+          image_url: { url: String(imageDataUrl) }
+        }
+      ];
+
+      let lastError = '';
+      let lastStatus = 0;
+      const attempted = [];
+
+      for (const model of candidates) {
+        attempted.push(model);
+        try {
+          const res = await fetchImpl(OPENROUTER_CHAT_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${apiKey}`,
+              'HTTP-Referer': buildCleanCallbackUrl(locationObj?.href),
+              'X-Title': 'NEXUS-X Lens Multimodal'
+            },
+            body: JSON.stringify({
+              model: String(model),
+              messages: [
+                { role: 'system', content: LENS_MULTIMODAL_SYSTEM_PROMPT },
+                { role: 'user', content: userParts }
+              ],
+              max_tokens: maxTokens,
+              temperature
+            }),
+            cache: 'no-store'
+          });
+          lastStatus = res.status;
+          if (res.status === 401) {
+            try { localStorageObj?.removeItem?.(API_KEY_STORAGE_KEY); } catch {}
+            lastStatus = 401;
+            lastError = 'Clave de OpenRouter revocada o inválida (HTTP 401).';
+            renderOpenRouterUI();
+            return { ok: false, status: 401, revoked: true, fallbackToLocal: true, attempted, error: lastError };
+          }
+          if ([404, 408, 429, 500, 502, 503, 504].includes(res.status)) {
+            lastError = `HTTP ${res.status} en ${model}`;
+            continue;
+          }
+          if (!res.ok) {
+            const detail = await res.text().catch(() => '');
+            lastError = `OpenRouter Vision HTTP ${res.status}${detail ? ': ' + detail.slice(0, 120) : ''}`;
+            continue;
+          }
+          const data = await res.json();
+          const raw = data?.choices?.[0]?.message?.content;
+          const text = Array.isArray(raw)
+            ? raw.map(p => (typeof p === 'string' ? p : String(p?.text || ''))).join('').trim()
+            : String(raw || '').trim();
+          if (!text) {
+            lastError = `Respuesta vacía en ${model}`;
+            continue;
+          }
+          const analysis = parseMultimodalLensResponse(text);
+          return {
+            ok: true,
+            analysis,
+            model: data?.model || model,
+            provider: 'openrouter-vision',
+            attempted
+          };
+        } catch (e) {
+          lastError = e?.message || String(e);
+        }
+      }
+
+      return {
+        ok: false,
+        status: lastStatus || 0,
+        rateLimited: lastStatus === 429,
+        fallbackToLocal: true,
+        attempted,
+        error: lastError || 'Modelos de visión de OpenRouter no disponibles temporalmente.'
+      };
+    }
+
     function renderOpenRouterUI() {
       const box = $('#openrouterStatus');
       const connectBtn = $('#openrouterConnectBtn');
@@ -300,6 +481,7 @@
       startOpenRouterAuth,
       handleOpenRouterCallback,
       askOpenRouter,
+      analyzeImageWithOpenRouter,
       disconnectOpenRouter,
       renderOpenRouterUI,
       initOpenRouterUI
@@ -311,6 +493,8 @@
     OPENROUTER_KEYS_URL,
     OPENROUTER_CHAT_URL,
     DEFAULT_MODEL,
+    DEFAULT_VISION_MODELS,
+    LENS_MULTIMODAL_SYSTEM_PROMPT,
     VERIFIER_SESSION_KEY,
     API_KEY_STORAGE_KEY,
     base64UrlEncode,
@@ -318,6 +502,7 @@
     computeCodeChallenge,
     buildCleanCallbackUrl,
     buildOpenRouterAuthUrl,
+    parseMultimodalLensResponse,
     createOpenRouterModule
   });
 })(globalThis);

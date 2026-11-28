@@ -65,9 +65,20 @@
       }
     }
 
-    // --- CALENDARIO ---
+    // --- CALENDARIO Y NOTAS/RECORDATORIOS LOCALES ---
     const CAL_KEY = 'nexus_x_calendar_v1';
+    const NOTES_KEY = 'nexus_x_notes_v1';
     let calCursor = new Date();
+
+    function localNotes() {
+      const rows = readJsonStorage(NOTES_KEY, []);
+      return Array.isArray(rows) ? rows.filter(x => x && typeof x.text === 'string' && x.text.trim()) : [];
+    }
+    function saveLocalNotes(notes) {
+      const clean = (Array.isArray(notes) ? notes : []).slice(0, 200);
+      writeStorage(NOTES_KEY, JSON.stringify(clean));
+      return clean;
+    }
 
     function calendarEvents() { return filterValidCalendarEvents(readJsonStorage(CAL_KEY, [])); }
     function saveCalendarEvents(events) {
@@ -268,10 +279,38 @@
         .replace(/[¿?¡!.,;:]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
-        .replace(/^(?:por favor|porfa|porfavor)\s+/, '')
+        .replace(/^(?:che|oye|ey|hola|por favor|porfa|porfavor)\s+/, '')
         .replace(/^(?:nexus(?:[- ]?x)?|nexo|nexos)\s+/, '')
-        .replace(/^(?:por favor|porfa|porfavor|quiero que|necesito que|podes|podrias)\s+/, '')
+        .replace(/^(?:che|oye|ey|por favor|porfa|porfavor|quiero que|necesito que|me podes|podes|me podrias|podrias)\s+/, '')
         .trim();
+    }
+
+    function stripWakePreservingText(raw) {
+      return String(raw ?? '')
+        .trim()
+        .replace(/^(?:(?:che|oye|ey|hola|por\s+favor|porfa)[,:\s]+)?(?:nexus(?:[- ]?x)?|nexo|nexos)[,:\s]*/i, '')
+        .replace(/^(?:che|oye|ey|por\s+favor|porfa)[,:\s]+/i, '')
+        .replace(/^[¿¡]+/, '')
+        .replace(/[.!?]+$/, '')
+        .trim();
+    }
+
+    function parseVoiceReminderOrNote(raw) {
+      const cleaned = stripWakePreservingText(raw);
+      if (!cleaned) return null;
+      const m = cleaned.match(/^(?:recu[eé]rdame|recordame|record[aá]me|haceme\s+acordar(?:\s+(?:de|que))?|hazme\s+acordar(?:\s+(?:de|que))?|anotame|anot[aá]|anotar|guardame|guard[aá]|guardar(?:\s+(?:como\s+)?(?:una\s+)?nota)?)\s+(.+)$/i);
+      if (!m) return null;
+      let body = m[1].trim().replace(/^(?:que\s+|de\s+)/i, '').trim();
+      if (!body) return null;
+      // Extraer fecha natural y hora relativa si fueron mencionadas
+      const date = root.NexusCalendarDomain?.resolveNaturalCalendarDate?.(body) || '';
+      const timeMatch = body.match(/\ba\s+las\s+(\d{1,2}(?::\d{2})?(?:\s*(?:hs|horas|am|pm))?)\b/i);
+      const time = timeMatch ? timeMatch[1].trim() : '';
+      if (date) {
+        const taskText = root.NexusCalendarDomain?.cleanCalendarTaskText?.(body) || body;
+        return { action: 'create_calendar_event', date, text: taskText || body };
+      }
+      return { action: 'create_note', text: body, ...(time ? { time } : {}) };
     }
 
     function contextualLocalPlan(q) {
@@ -403,6 +442,8 @@
       if (!raw) return null;
       const contextual = contextualLocalPlan(raw);
       if (contextual) return contextual;
+      const reminderNote = parseVoiceReminderOrNote(raw);
+      if (reminderNote) return reminderNote;
       const calendarDraft = parseNaturalCalendarDraft(raw);
       if (calendarDraft?.date && calendarDraft.text) return { action: 'create_calendar_event', date: calendarDraft.date, text: calendarDraft.text };
       const sequenceRaw = raw.replace(/^(?:nexus(?:[- ]?x)?|nexo|nexos)[,;:\s]+/i, '');
@@ -458,6 +499,7 @@
       if (action.action === 'open_document') return result.data?.name ? `Listo. Abrí ${result.data.name}.` : 'Listo. Abrí el documento solicitado.';
       if (action.action === 'open_calendar') return 'Abrí tu calendario.';
       if (action.action === 'create_calendar_event') { const row = result.result || action; return `Listo. Agendé ${row.text} para ${calendarDateLabel(row.date)}.`; }
+      if (action.action === 'create_note') { const row = result.result || action; return `Anotado: ${row.text}${row.time ? ' (' + row.time + ')' : ''}.`; }
       if (action.action === 'delete_calendar_event') return 'Listo. Eliminé el evento del calendario.';
       if (action.action === 'research') return 'Listo. Inicié la investigación local.';
       if (action.action === 'open_qr') return 'Abrí el escáner QR.';
@@ -496,7 +538,7 @@
       return result.ok ? 'Listo.' : 'No pude completar la orden.';
     }
 
-    const NEXUS_AGENT_ACTIONS = new Set(['open_view', 'search_inventory', 'open_item', 'search_documents', 'open_document', 'research', 'open_qr', 'start_camera', 'stop_camera', 'analyze_camera', 'open_lens', 'start_lens_camera', 'stop_lens_camera', 'analyze_lens_camera', 'identify_lens_code', 'get_lens_context', 'open_calendar', 'create_calendar_event', 'delete_calendar_event', 'sync_repository', 'sync_drive', 'export_inventory', 'export_report', 'toggle_web', 'status', 'diagnostics', 'clear_chat', 'start_voice', 'stop_voice', 'web_search', 'get_inventory', 'create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'get_documents', 'get_activity', 'get_state', 'read_hardware_sensor', 'set_hardware_led', 'sequence']);
+    const NEXUS_AGENT_ACTIONS = new Set(['open_view', 'search_inventory', 'open_item', 'search_documents', 'open_document', 'research', 'open_qr', 'start_camera', 'stop_camera', 'analyze_camera', 'open_lens', 'start_lens_camera', 'stop_lens_camera', 'analyze_lens_camera', 'identify_lens_code', 'get_lens_context', 'open_calendar', 'create_calendar_event', 'delete_calendar_event', 'create_note', 'sync_repository', 'sync_drive', 'export_inventory', 'export_report', 'toggle_web', 'status', 'diagnostics', 'clear_chat', 'start_voice', 'stop_voice', 'web_search', 'get_inventory', 'create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'get_documents', 'get_activity', 'get_state', 'read_hardware_sensor', 'set_hardware_led', 'sequence']);
     const NEXUS_AGENT_TOOL_DEFS = [
       { name: 'open_view', description: 'Abrir cualquier módulo de NEXUS-X.', parameters: { type: 'object', properties: { view: { type: 'string', enum: ['dashboard', 'inventory', 'research', 'ai', 'qr', 'lens', 'documents', 'reports', 'settings'] } }, required: ['view'] } },
       { name: 'search_inventory', description: 'Buscar sustancias, materiales, fórmulas, IDs o ubicaciones en el inventario local.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
@@ -516,6 +558,7 @@
       { name: 'get_lens_context', description: 'Consultar el último contexto normalizado generado por NEXUS LENS.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
       { name: 'open_calendar', description: 'Abrir calendario.', parameters: { type: 'object', properties: {}, required: [] } },
       { name: 'create_calendar_event', description: 'Crear evento local.', parameters: { type: 'object', properties: { date: { type: 'string', description: 'YYYY-MM-DD' }, text: { type: 'string' } }, required: ['date', 'text'] } },
+      { name: 'create_note', description: 'Guardar recordatorio o nota pendiente en almacenamiento local.', parameters: { type: 'object', properties: { text: { type: 'string' }, time: { type: 'string' } }, required: ['text'] } },
       { name: 'delete_calendar_event', description: 'Eliminar evento local por fecha y texto. Requiere confirm:true solo después de una confirmación explícita del usuario.', parameters: { type: 'object', properties: { date: { type: 'string' }, text: { type: 'string' }, confirm: { type: 'boolean' } }, required: ['date', 'text'] } },
       { name: 'sync_repository', description: 'Sincronizar repositorio configurado.', parameters: { type: 'object', properties: {}, required: [] } },
       { name: 'sync_drive', description: 'Sincronizar documentos locales con Google Drive (appDataFolder) si Internet está activado y la cuenta conectada.', parameters: { type: 'object', properties: {}, required: [] } },
@@ -540,7 +583,7 @@
     ];
 
     const ACTION_PERMISSIONS = {
-      write: new Set(['create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'create_calendar_event', 'delete_calendar_event']),
+      write: new Set(['create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'create_calendar_event', 'delete_calendar_event', 'create_note']),
       destructive: new Set(['delete_inventory_item', 'delete_calendar_event']),
       hardware: new Set(['start_camera', 'start_lens_camera', 'start_voice', 'read_hardware_sensor', 'set_hardware_led']),
       external: new Set(['web_search', 'sync_repository', 'sync_drive']),
@@ -739,6 +782,18 @@
       if (type === 'identify_lens_code') { const context = await ctx.identifyLensCode(action.code); if (speak) ctx.speakText(context.status === 'confirmed' ? 'Código NEXUS confirmado localmente.' : 'El código no tiene una coincidencia local confirmada.'); return agentActionResult(action, { ok: true, data: context }, startedAt); }
       if (type === 'open_calendar') { openCalendar(); if (speak) ctx.speakText('Abriendo calendario.'); return agentActionResult(action, { ok: true }, startedAt); }
       if (type === 'create_calendar_event') { const date = String(action.date || ''), text = String(action.text || '').trim(); if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !text) return agentActionResult(action, { ok: false, error: 'Fecha o texto inválidos' }, startedAt); const events = calendarEvents(); events.push({ date, text }); events.sort((a, b) => a.date.localeCompare(b.date)); saveCalendarEvents(events); renderCalendar(); saveActivity(`Evento agregado: ${text}`); if (speak) ctx.speakText('Evento agregado.'); return agentActionResult(action, { ok: true, result: { date, text } }, startedAt); }
+      if (type === 'create_note') {
+        const text = String(action.text || '').trim();
+        if (!text) return agentActionResult(action, { ok: false, error: 'Texto de nota vacío' }, startedAt);
+        const note = { id: 'n_' + Date.now().toString(36), text, time: String(action.time || '').trim(), createdAt: new Date().toISOString() };
+        const notes = localNotes();
+        notes.unshift(note);
+        saveLocalNotes(notes);
+        saveActivity(`Anotado: ${text}`);
+        const msg = `Anotado: ${text}${note.time ? ' (' + note.time + ')' : ''}.`;
+        if (speak) ctx.speakText(msg);
+        return agentActionResult(action, { ok: true, result: note }, startedAt);
+      }
       if (type === 'delete_calendar_event') { if (action.confirm !== true) return agentActionResult(action, { ok: false, error: 'Confirmación requerida para eliminar un evento.' }, startedAt); const date = String(action.date || ''), text = norm(action.text || ''), events = calendarEvents(), next = events.filter(e => !(e.date === date && norm(e.text) === text)); if (next.length === events.length) return agentActionResult(action, { ok: false, error: 'Evento no encontrado' }, startedAt); saveCalendarEvents(next); renderCalendar(); if (speak) ctx.speakText('Evento eliminado.'); return agentActionResult(action, { ok: true, result: { date, text: action.text } }, startedAt); }
       if (type === 'sync_repository') { const r = await ctx.syncRepository(); if (speak) ctx.speakText(r?.ok ? 'Sincronización completada.' : r?.indexed ? 'Sincronización parcial.' : 'No pude completar la sincronización.'); return agentActionResult(action, r || { ok: false, error: 'Sin resultado de sincronización' }, startedAt); }
       if (type === 'sync_drive') {
@@ -854,7 +909,7 @@
       if (a) a.textContent = String(data.actions ?? state.agentTelemetry.actions ?? 0);
     }
 
-    async function nexusAgentTurn(userText, { speak = false, localOnly = false } = {}) {
+    async function nexusAgentTurn(userText, { speak = false, localOnly = false, allowOpenRouterChat = false } = {}) {
       const q = String(userText || '').trim();
       if (!q) return { answer: '', actions: [], fast: true };
       const t0 = performance.now();
@@ -868,8 +923,11 @@
         if (unsafeVoicePlan(resolved.local)) route = { kind: 'LOCAL', local: null, clarification: 'Esa acción no se ejecuta por voz. Abrí el módulo correspondiente y confirmala desde la pantalla.' };
         else if (resolved.kind === 'HÍBRIDO') route = { kind: 'LOCAL', local: resolved.local };
         else if (resolved.kind === 'EXTERNO') {
-          const evidence = localEvidenceAnswer(q);
-          route = { kind: 'LOCAL', local: null, clarification: evidence || 'No encontré evidencia local suficiente para responder. Para una investigación externa, escribí la pregunta en el chat de NEXUS IA.' };
+          const canUseOpenRouter = Boolean(allowOpenRouterChat && state.web && navigator.onLine && ctx.isOpenRouterConnected?.() && typeof ctx.askOpenRouter === 'function');
+          if (!canUseOpenRouter) {
+            const evidence = localEvidenceAnswer(q);
+            route = { kind: 'LOCAL', local: null, clarification: evidence || 'No encontré evidencia local suficiente para responder. Activá Internet y conectá OpenRouter en Ajustes para ampliar.' };
+          }
         }
       }
       const emergency = emergencyLabResponse(q);
@@ -895,8 +953,12 @@
           answer += (answer ? '\n\n' : '') + 'EXTERNA · Conectá OpenRouter en Ajustes para ampliar con IA externa. ' + localAvailabilityMessage();
         } else {
           try {
-            const context = route.kind === 'HÍBRIDO' ? (localResult?.data?.results || []).slice(0, 3).map(x => [x.name, x.formula].filter(Boolean).join(' · ')).join('\n') : '';
-            const out = await ctx.askOpenRouter(route.externalQuery, { context });
+            const lensSummary = state.lensLastContext ? `Última captura NEXUS Lens: ${state.lensLastContext.identity?.record?.name || state.lensLastContext.evidenceGroups?.visualHypotheses?.[0]?.value?.hypothesis || state.lensLastContext.status}` : '';
+            const context = [
+              route.kind === 'HÍBRIDO' ? (localResult?.data?.results || []).slice(0, 3).map(x => [x.name, x.formula].filter(Boolean).join(' · ')).join('\n') : '',
+              lensSummary
+            ].filter(Boolean).join('\n');
+            const out = await ctx.askOpenRouter(stripWakePreservingText(route.externalQuery) || route.externalQuery, { context });
             if (!out.ok) throw new Error(out.error || 'Sin respuesta externa');
             answer += (answer ? '\n\n' : '') + `EXTERNA (${out.model}) · ` + out.answer;
           } catch (e) {
@@ -942,6 +1004,10 @@
 
     return {
       CAL_KEY,
+      NOTES_KEY,
+      localNotes,
+      saveLocalNotes,
+      parseVoiceReminderOrNote,
       renderInternetToggle,
       setInternetMode,
       handleNetworkChange,

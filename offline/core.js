@@ -60,7 +60,8 @@
   if (!SR || typeof SR.available!=='function') return null;
   try {
    const recognizer=new SR();if(!('processLocally' in recognizer))return null;
-   for (const lang of ['es-AR','es-ES']) if (await SR.available({langs:[lang],processLocally:true})==='available') {
+   for (const lang of ['es-AR','es-419','es-ES']) if (await SR.available({langs:[lang],processLocally:true})==='available') {
+    recognizer.lang=lang;
     recognizer.processLocally=true;if(recognizer.processLocally===true)return {recognizer,lang};
    }
   } catch (_) {}return null;
@@ -86,7 +87,8 @@
    'temperatura','grados','presión','presion','hectopascales','humedad','foco','focos','led','leds','luz','luces',
    'uno','dos','primero','primer','segundo','encender','encendé','enciende','activar','desactivar','revisá','medí','cuánto','cuántos',
    'internet','web','on','off','habilitar','habilitá','conectar','conectá','desconectar','desconectá','cortar','cortá','modo',
-   'sincronizar','sincronizá','respaldar','respaldá','subir','subí','drive','ahora'];
+   'sincronizar','sincronizá','respaldar','respaldá','subir','subí','drive','ahora',
+   'che','oye','acordar','anotá','anota','anotar','guardá','guarda','guardar','nota','comprar','pan'];
   const clean=t=>String(t).toLowerCase().replace(/[^a-záéíóúüñ\s]/g,' ').replace(/\s+/g,' ').trim();
   const phrases=[
     'nexus abrí inventario','nexus mostrame el inventario','nexus poneme el inventario',
@@ -118,7 +120,8 @@
     'nexus habilitar internet','nexus conectar internet','nexus desconectar internet','nexus cortar internet',
     'nexus internet on','nexus internet off',
     'nexus sincronizar documentos','nexus sincronizar ahora','nexus sincronizar drive',
-    'nexus respaldar documentos','nexus subir documentos'
+    'nexus respaldar documentos','nexus subir documentos',
+    'nexus recuérdame','nexus recordame','nexus haceme acordar','nexus anotá','nexus guardá'
   ];
   // Conservar el límite histórico del diccionario dinámico para evitar
   // modelos enormes, y no inventar clases de sustancias ajenas al inventario.

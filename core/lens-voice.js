@@ -351,7 +351,7 @@
       const sourceWidth = source?.naturalWidth || source?.videoWidth || source?.width;
       const sourceHeight = source?.naturalHeight || source?.videoHeight || source?.height;
       if (!sourceWidth || !sourceHeight) throw new Error('La imagen no tiene dimensiones válidas.');
-      const scale = Math.min(1, 1400 / Math.max(sourceWidth, sourceHeight));
+      const scale = Math.min(1, 1024 / Math.max(sourceWidth, sourceHeight));
       const canvas = DOM.createElement('canvas');
       canvas.width = Math.max(1, Math.round(sourceWidth * scale));
       canvas.height = Math.max(1, Math.round(sourceHeight * scale));
@@ -389,7 +389,7 @@
       });
     }
 
-    function lensImageDataUrl(canvas) { return canvas.toDataURL('image/jpeg', .82); }
+    function lensImageDataUrl(canvas) { return canvas.toDataURL('image/jpeg', 0.8); }
 
     async function lensImageFingerprint(dataUrl) {
       const body = String(dataUrl).split(',')[1] || String(dataUrl);
@@ -500,6 +500,20 @@
             if (!response.ok) throw new Error('Proxy visual HTTP ' + response.status);
             const data = await response.json();
             return { analysis: parseLensVisionPayload(data.analysis ?? data), model: String(data.model || 'proxy'), provider: 'secure-proxy' };
+          }
+        };
+      }
+      if (ctx.isOpenRouterConnected?.() && typeof ctx.analyzeImageWithOpenRouter === 'function') {
+        return {
+          id: 'openrouter-vision',
+          async analyze({ imageDataUrl, ocrText = '', context = '' }) {
+            const res = await ctx.analyzeImageWithOpenRouter({ imageDataUrl, ocrText, localContext: context });
+            if (!res.ok) {
+              const err = new Error(res.error || 'Visión multimodal OpenRouter no disponible');
+              err.fallbackToLocal = true;
+              throw err;
+            }
+            return { analysis: res.analysis, model: res.model, provider: 'openrouter-vision', multimodal: true };
           }
         };
       }
@@ -711,7 +725,41 @@
         }).join('')}</div>`
         : '';
       const visualScore = result.evidences.some(e => e.metadata?.scoreKind === 'cosine-similarity') && result.status === 'hypothesis';
-      box.innerHTML = `<div class="badge ${result.status === 'confirmed' ? 'ok' : result.status === 'unknown' ? 'warn' : ''}">${escapeHtml(title)}</div><h3 class="lens-proposal">${escapeHtml(proposal)}</h3><div class="muted">${escapeHtml(origin)}</div><div class="footer-note">${record?.location ? 'Ubicación: ' + escapeHtml(record.location) + ' · ' : ''}${result.evidences.filter(e => e.source === 'inventory' && e.type === 'identity').length} coincidencias de inventario · ${result.evidences.filter(e => e.source === 'catalog' && e.type === 'identity').length} de catálogo · ${result.documents.length} documentos</div><div class="lens-meta"><span class="badge">${visualScore ? 'Similitud visual · no es probabilidad calibrada' : 'Confianza ' + escapeHtml(String(confidence || 0)) + '%'}</span><span class="badge ${result.local ? 'ok' : 'warn'}">${result.local ? 'Evidencia local' : 'Evidencia combinada'}</span>${record?.id ? `<span class="badge">${escapeHtml(record.id)}</span>` : ''}</div>${record ? `<div class="footer-note">${result.status === 'confirmed' ? 'La identidad proviene de un código NEXUS exacto.' : 'No usar como confirmación química: verificá envase, etiqueta y ficha de seguridad.'}</div>` : visual ? `<div class="footer-note">La visión identifica rasgos visibles, no el contenido ni la composición del material.</div>` : '<div class="footer-note">Podés ajustar el encuadre, buscar un código o consultar los datos locales.</div>'}${sourceHtml}`;
+      const usedLocalFallback = result.evidences.some(e => e.type === 'provider-status' && ['unavailable', 'not-configured', 'offline-fallback'].includes(e.value));
+      const richDesc = visual?.description ? `<p style="margin:8px 0 4px;font-size:13px">${escapeHtml(visual.description)}</p>` : '';
+      const richDetails = visual?.details ? `<div class="muted" style="font-size:12px;margin-bottom:6px">${escapeHtml(visual.details)}</div>` : '';
+      const tagsHtml = Array.isArray(visual?.tags) && visual.tags.length
+        ? `<div class="lens-meta" style="margin-top:6px">${visual.tags.slice(0, 6).map(t => `<span class="badge">${escapeHtml(t)}</span>`).join('')}</div>`
+        : '';
+      const warningsHtml = Array.isArray(visual?.safetyWarnings) && visual.safetyWarnings.length
+        ? `<div class="notice warn section">${visual.safetyWarnings.map(w => escapeHtml(w)).join(' · ')}</div>`
+        : '';
+      const fallbackBadge = usedLocalFallback
+        ? '<span class="badge warn">Análisis local sin conexión</span>'
+        : '';
+      const quickActionsHtml = (record || visual)
+        ? '<div class="toolbar section"><button class="btn teal" id="lensAskAiBtn" type="button">✦ Seguir preguntando a NEXUS IA</button><button class="btn" id="lensSaveNoteBtn" type="button">＋ Guardar como nota</button></div>'
+        : '';
+      box.innerHTML = `<div class="badge ${result.status === 'confirmed' ? 'ok' : result.status === 'unknown' ? 'warn' : ''}">${escapeHtml(title)}</div><h3 class="lens-proposal">${escapeHtml(proposal)}</h3><div class="muted">${escapeHtml(origin)}</div>${richDesc}${richDetails}${tagsHtml}${warningsHtml}<div class="footer-note">${record?.location ? 'Ubicación: ' + escapeHtml(record.location) + ' · ' : ''}${result.evidences.filter(e => e.source === 'inventory' && e.type === 'identity').length} coincidencias de inventario · ${result.evidences.filter(e => e.source === 'catalog' && e.type === 'identity').length} de catálogo · ${result.documents.length} documentos</div><div class="lens-meta"><span class="badge">${visualScore ? 'Similitud visual · no es probabilidad calibrada' : 'Confianza ' + escapeHtml(String(confidence || 0)) + '%'}</span><span class="badge ${result.local ? 'ok' : 'warn'}">${result.local ? 'Evidencia local' : 'Visión multimodal'}</span>${fallbackBadge}${record?.id ? `<span class="badge">${escapeHtml(record.id)}</span>` : ''}</div>${quickActionsHtml}${record ? `<div class="footer-note">${result.status === 'confirmed' ? 'La identidad proviene de un código NEXUS exacto.' : 'No usar como confirmación química: verificá envase, etiqueta y ficha de seguridad.'}</div>` : visual ? `<div class="footer-note">La visión identifica rasgos visibles, no el contenido ni la composición del material.</div>` : '<div class="footer-note">Podés ajustar el encuadre, buscar un código o consultar los datos locales.</div>'}${sourceHtml}`;
+      const askAiBtn = $('#lensAskAiBtn');
+      if (askAiBtn) {
+        askAiBtn.onclick = () => {
+          setView('ai');
+          const inp = $('#aiInput');
+          if (inp) {
+            inp.value = `Contame más detalles sobre: ${proposal}`;
+            inp.focus();
+          }
+        };
+      }
+      const saveNoteBtn = $('#lensSaveNoteBtn');
+      if (saveNoteBtn) {
+        saveNoteBtn.onclick = () => {
+          const summary = [proposal, visual?.description || ''].filter(Boolean).join(' — ').slice(0, 240);
+          ctx.executeAssistantAction?.({ action: 'create_note', text: summary }, { speak: false, origin: 'ui' })
+            .then(r => toast(r?.ok ? `Anotado: ${proposal}` : (r?.error || 'No se pudo guardar la nota.')));
+        };
+      }
       evidence.innerHTML = '<h3>Origen de la evidencia</h3>' + result.evidences.map(e => `<div class="result-card"><strong>${escapeHtml(e.source)} · ${escapeHtml(e.type)}</strong><div class="muted">${e.local ? 'local' : 'externa'} · ${e.metadata?.scoreKind === 'cosine-similarity' ? 'similitud no calibrada' : 'confianza ' + e.confidence + '%'}</div><div>${escapeHtml(typeof e.value === 'string' ? e.value : JSON.stringify(e.value))}</div></div>`).join('');
       const selected = $('#lensSelectedObject');
       const frameHint = $('#lensFrameHint');
@@ -887,18 +935,43 @@
         if (context.status === 'confirmed' && !expand) return finalizeLensContext(context, label);
         let analysis = null;
         const provider = getLensVisionProvider();
-        if (!provider) {
-          context = buildNexusLensContext([...context.evidences, createLensEvidence({ source: 'vision', type: 'provider-status', value: 'not-configured', metadata: { message: 'Reconocimiento visual externo no configurado. QR y conocimiento local siguen disponibles.' } })], { expanded: expand });
-        } else if (quality.value.usable && state.web && navigator.onLine) {
-          setLensUiState('expanding', 'Analizando imagen con visión', 'Se envía una única fotografía al proveedor multimodal.');
+        const detectedOcrText = ocrResult?.text || '';
+        if (!provider || !state.web || !navigator.onLine) {
+          const reason = !state.web || !navigator.onLine
+            ? 'Análisis local sin conexión (Internet OFF o dispositivo offline).'
+            : 'Análisis local sin conexión (OpenRouter no conectado en Ajustes).';
+          context = buildNexusLensContext([...context.evidences, createLensEvidence({ source: 'vision', type: 'provider-status', value: !state.web || !navigator.onLine ? 'offline-fallback' : 'not-configured', metadata: { message: reason } })], { expanded: expand });
+        } else if (quality.value.usable) {
+          setLensUiState('expanding', 'Analizando imagen con visión multimodal', 'Se envía una única fotografía comprimida (≤1024 px) a OpenRouter Vision.');
           const imageDataUrl = lensImageDataUrl(frame);
           const fingerprint = await lensImageFingerprint(imageDataUrl);
           try {
-            const result = await cachedLensExternal('vision', provider.id + ':' + fingerprint, () => provider.analyze({ imageDataUrl, context: lensContextForProvider(context) }));
-            analysis = parseLensVisionPayload(result.analysis);
-            if (lensVisionQuery(analysis)) context = fuseLensVisualContext(context, { ...result, analysis, provider: result.provider || provider.id }, { expanded: expand });
+            const result = await cachedLensExternal('vision', provider.id + ':' + fingerprint, () => provider.analyze({ imageDataUrl, ocrText: detectedOcrText, context: lensContextForProvider(context) }));
+            analysis = result.multimodal ? result.analysis : parseLensVisionPayload(result.analysis);
+            if (result.multimodal && analysis?.title) {
+              const sanitized = sanitizeLensProviderAnalysis(analysis);
+              const richVisual = {
+                ...sanitized,
+                title: sanitized.hypothesis || analysis.title,
+                description: analysis.description || '',
+                details: analysis.details || '',
+                tags: analysis.tags || [],
+                safetyWarnings: analysis.safetyWarnings || []
+              };
+              const visEv = createLensEvidence({
+                source: result.provider || provider.id,
+                type: 'visual-hypothesis',
+                value: richVisual,
+                confidence: richVisual.confidence,
+                local: false,
+                metadata: { model: result.model, multimodal: true }
+              });
+              context = buildNexusLensContext([...context.evidences, visEv], { expanded: expand });
+            } else if (lensVisionQuery(analysis)) {
+              context = fuseLensVisualContext(context, { ...result, analysis, provider: result.provider || provider.id }, { expanded: expand });
+            }
           } catch (e) {
-            context = buildNexusLensContext([...context.evidences, createLensEvidence({ source: provider.id, type: 'provider-status', value: 'unavailable', confidence: 0, local: false, metadata: { error: e.message || String(e) } })], { expanded: expand });
+            context = buildNexusLensContext([...context.evidences, createLensEvidence({ source: provider.id, type: 'provider-status', value: 'unavailable', confidence: 0, local: false, metadata: { error: e.message || String(e), fallback: 'local' } })], { expanded: expand });
           }
         }
         const externalQuery = buildLensExternalQuery(context, analysis);
@@ -949,7 +1022,7 @@
     }
 
     // --- VOZ LOCAL (Vosk WASM + TTS) ---
-    const VOICE_WAKE = /\bnexus(?:[- ]?x)?\b/i;
+    const VOICE_WAKE = /\b(?:(?:che|oye|ey|hola)\s+)?(?:nexus(?:[- ]?x)?|nexo|nexos)\b/i;
     let voiceRecognition = null;
     let voiceListening = false;
     let voiceMonitoring = false;
@@ -1034,13 +1107,16 @@
       const raw = String(q || '').trim();
       if (!raw) return false;
       if (voicePendingIntent && await handleVoicePendingTurn(raw)) return true;
-      const draft = parseNaturalCalendarDraft(raw);
-      if (draft && (!draft.text || !draft.date)) {
-        const pending = setVoicePendingIntent(draft);
-        speakText(voicePendingPrompt(pending));
-        return true;
+      const reminderOrNote = ctx.parseVoiceReminderOrNote?.(raw);
+      if (!reminderOrNote) {
+        const draft = parseNaturalCalendarDraft(raw);
+        if (draft && !draft.text) {
+          const pending = setVoicePendingIntent(draft);
+          speakText(voicePendingPrompt(pending));
+          return true;
+        }
       }
-      const out = await ctx.nexusAgentTurn(raw, { speak: true, localOnly: true });
+      const out = await ctx.nexusAgentTurn(raw, { speak: true, localOnly: true, allowOpenRouterChat: true });
       const failed = out.actions?.filter(a => !a.result?.ok) || [];
       const response = out.answer || 'No pude interpretar esa orden.';
       const status = $('#voiceStatusText');

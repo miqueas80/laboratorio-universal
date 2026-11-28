@@ -571,3 +571,92 @@ test('Comando de voz sincronizar documentos con Google Drive: variantes, avisos 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('Nexus, sincronizar documentos'));
 });
+
+test('Voz natural es-AR: recordatorios/notas locales, voseo argentino y derivación limpia a NEXUS IA (OpenRouter)', async () => {
+  const env = loadScripts([
+    'core/security-ids.js',
+    'core/inventory-domain.js',
+    'core/calendar-domain.js',
+    'offline/voice-language.js',
+    'hardware/bridge.js',
+    'core/agent-calendar.js'
+  ]);
+
+  const storage = new Map();
+  const openRouterPrompts = [];
+  const state = {
+    view: 'ai',
+    web: true,
+    inventory: [],
+    docs: [],
+    activity: [],
+    agentHistory: [],
+    agentAudit: [],
+    docIndexReady: true
+  };
+  const health = { documents: 'disponible', errors: [] };
+  const dummyEl = () => ({ textContent: '', innerHTML: '', value: '', classList: { toggle() {}, add() {}, remove() {} }, focus() {}, setAttribute() {} });
+
+  const ctx = {
+    $: dummyEl,
+    $$: () => [],
+    navigator: { onLine: true },
+    state,
+    health,
+    externalRequests: new Set(),
+    writeStorage: (k, v) => storage.set(k, String(v)),
+    readJsonStorage: (k, d) => (storage.has(k) ? JSON.parse(storage.get(k)) : d),
+    toast() {},
+    showModal() {},
+    saveActivity() {},
+    setView(v) { state.view = v; },
+    updateNetworkStatus() {},
+    speakText() {},
+    searchLocal: () => [],
+    documentSearch: () => [],
+    renderDocuments() {},
+    documentSummary: () => '',
+    openDocumentViewer: async () => {},
+    runIntegrity: () => ({ ok: true, recordCount: 0, uniqueIds: 0 }),
+    isOpenRouterConnected: () => true,
+    askOpenRouter: async (prompt, opts) => {
+      openRouterPrompts.push({ prompt, opts });
+      return { ok: true, answer: 'Por la dispersión de Rayleigh en la atmósfera.', model: 'openrouter/free' };
+    }
+  };
+
+  const agent = env.NexusAgentCalendar.createAgentCalendarModule(ctx);
+
+  // 1) "Nexus, recuérdame comprar pan" -> guarda nota local y confirma exactamente
+  const t1 = await agent.nexusAgentTurn('Nexus, recuérdame comprar pan', { speak: false, localOnly: true, allowOpenRouterChat: true });
+  assert.equal(t1.actions[0]?.name, 'create_note');
+  assert.equal(t1.actions[0]?.result?.ok, true);
+  assert.match(t1.answer, /Anotado: comprar pan/i);
+
+  // 2) Voseo argentino con "Che Nexus, haceme acordar de..." y hora relativa
+  const t2 = await agent.nexusAgentTurn('Che Nexus, haceme acordar de revisar la balanza a las 18', { speak: false, localOnly: true, allowOpenRouterChat: true });
+  assert.equal(t2.actions[0]?.name, 'create_note');
+  assert.equal(t2.actions[0]?.result?.result?.time, '18');
+  assert.match(t2.answer, /Anotado: revisar la balanza a las 18/i);
+
+  // 3) "Oye Nexus, anotá..." y "Nexus, guardá..."
+  const t3 = await agent.nexusAgentTurn('Oye Nexus, anotá llamar al proveedor', { speak: false, localOnly: true, allowOpenRouterChat: true });
+  assert.equal(t3.actions[0]?.name, 'create_note');
+  assert.match(t3.answer, /Anotado: llamar al proveedor/i);
+
+  const t4 = await agent.nexusAgentTurn('Nexus, guardá calibrar pHmetro', { speak: false, localOnly: true, allowOpenRouterChat: true });
+  assert.equal(t4.actions[0]?.name, 'create_note');
+  assert.equal(agent.localNotes().length, 4);
+
+  // 4) Recordatorio con fecha relativa ("mañana") sigue creando evento en calendario
+  const t5 = await agent.nexusAgentTurn('Nexus, recordame mañana preparar soluciones', { speak: false, localOnly: true, allowOpenRouterChat: true });
+  assert.equal(t5.actions[0]?.name, 'create_calendar_event');
+  assert.equal(t5.actions[0]?.result?.ok, true);
+
+  // 5) Pregunta libre tras "Che Nexus," deriva íntegra y limpia a OpenRouter sin deformarse
+  const t6 = await agent.nexusAgentTurn('Che Nexus, ¿por qué el cielo es azul?', { speak: false, localOnly: true, allowOpenRouterChat: true });
+  assert.equal(t6.actions.length, 0);
+  assert.equal(openRouterPrompts.length, 1);
+  assert.equal(openRouterPrompts[0].prompt, 'por qué el cielo es azul');
+  assert.match(t6.answer, /dispersión de Rayleigh/i);
+});
