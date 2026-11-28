@@ -385,37 +385,81 @@ describe('NexusKnowledge (offline/knowledge.js)', () => {
 });
 
 describe('Normalización de IDs y códigos QR / OCR', () => {
-  test('canonicalId y validId normalizan y validan el formato NEXUS-X-0000', () => {
+  test('canonicalId y validId normalizan y validan consistentemente IDs de 4 a 6 dígitos', () => {
     const { canonicalId, validId } = loadAppInternals();
 
+    // 4 dígitos
     assert.equal(canonicalId('1'), 'NEXUS-X-0001');
     assert.equal(canonicalId('42'), 'NEXUS-X-0042');
     assert.equal(canonicalId('nx-7'), 'NEXUS-X-0007');
     assert.equal(canonicalId('NEXUS_X:123'), 'NEXUS-X-0123');
+    assert.equal(canonicalId('00001'), 'NEXUS-X-0001');
+
+    // 5 y 6 dígitos
+    assert.equal(canonicalId('10000'), 'NEXUS-X-10000');
+    assert.equal(canonicalId('nx-10000'), 'NEXUS-X-10000');
+    assert.equal(canonicalId('99999'), 'NEXUS-X-99999');
+    assert.equal(canonicalId('100000'), 'NEXUS-X-100000');
+    assert.equal(canonicalId('NEXUS-X-999999'), 'NEXUS-X-999999');
     assert.equal(canonicalId('etiqueta-libre'), 'etiqueta-libre');
 
+    // Validación consistente en rango 4..6 dígitos
     assert.equal(validId('NEXUS-X-0001'), true);
     assert.equal(validId('NEXUS-X-9999'), true);
+    assert.equal(validId('NEXUS-X-10000'), true);
+    assert.equal(validId('NEXUS-X-99999'), true);
+    assert.equal(validId('NEXUS-X-100000'), true);
+    assert.equal(validId('NEXUS-X-999999'), true);
+
+    // Invariante: todo ID normalizado de 1..6 dígitos pasa validId()
+    for (const raw of ['1', '9999', '10000', '99999', '100000', '999999']) {
+      assert.equal(validId(canonicalId(raw)), true);
+    }
+
+    // Casos inválidos
     assert.equal(validId('NEXUS-X-1'), false);
+    assert.equal(validId('NEXUS-X-123'), false);
+    assert.equal(validId('NEXUS-X-00001'), false);
+    assert.equal(validId('NEXUS-X-1000000'), false);
+    assert.equal(validId('NEXUS-X-ABCD'), false);
     assert.equal(validId('NX-0001'), false);
     assert.equal(validId(''), false);
   });
 
-  test('qrExtractId extrae IDs desde códigos directos y URLs con parámetros', () => {
-    const { qrExtractId } = loadAppInternals();
+  test('nextId genera secuencialmente IDs de 4, 5 y 6 dígitos y rechaza desbordamiento', () => {
+    const { NexusInventoryDomain, validId } = loadAppInternals();
+
+    assert.equal(NexusInventoryDomain.nextId([]), 'NEXUS-X-0001');
+    assert.equal(NexusInventoryDomain.nextId([{ id: 'NEXUS-X-9999' }]), 'NEXUS-X-10000');
+    assert.equal(NexusInventoryDomain.nextId([{ id: 'NEXUS-X-10000' }]), 'NEXUS-X-10001');
+    assert.equal(NexusInventoryDomain.nextId([{ id: 'NEXUS-X-99999' }]), 'NEXUS-X-100000');
+    assert.equal(NexusInventoryDomain.nextId([{ id: 'NEXUS-X-100000' }]), 'NEXUS-X-100001');
+    assert.equal(validId(NexusInventoryDomain.nextId([{ id: 'NEXUS-X-9999' }])), true);
+    assert.equal(validId(NexusInventoryDomain.nextId([{ id: 'NEXUS-X-99999' }])), true);
+    assert.throws(() => NexusInventoryDomain.nextId([{ id: 'NEXUS-X-999999' }]), /límite máximo/);
+  });
+
+  test('qrExtractId extrae IDs de 4 a 6 dígitos desde códigos directos y URLs con parámetros', () => {
+    const { qrExtractId, validId } = loadAppInternals();
 
     assert.equal(qrExtractId('NEXUS-X-0015'), 'NEXUS-X-0015');
     assert.equal(qrExtractId('https://escuela.github.io/lab/?id=NEXUS-X-42'), 'NEXUS-X-0042');
     assert.equal(qrExtractId('https://escuela.github.io/lab/nx_9#ficha'), 'NEXUS-X-0009');
     assert.equal(qrExtractId('0025/?origen=qr'), 'NEXUS-X-0025');
+    assert.equal(qrExtractId('https://escuela.github.io/lab/?id=NEXUS-X-10000'), 'NEXUS-X-10000');
+    assert.equal(qrExtractId('NEXUS-X-123456'), 'NEXUS-X-123456');
+    assert.equal(validId(qrExtractId('NEXUS-X-10000')), true);
   });
 
-  test('normalizeLensNexusCode corrige confusiones OCR (O→0, I→1) y descarta ruido', () => {
-    const { normalizeLensNexusCode } = loadAppInternals();
+  test('normalizeLensNexusCode corrige confusiones OCR (O→0, I→1) en 4 a 6 dígitos y descarta ruido', () => {
+    const { normalizeLensNexusCode, validId } = loadAppInternals();
 
     assert.equal(normalizeLensNexusCode('NEXUS-X-00O7'), 'NEXUS-X-0007');
     assert.equal(normalizeLensNexusCode('NX I2'), 'NEXUS-X-0012');
     assert.equal(normalizeLensNexusCode('etiqueta NEXUS X 5 laboratorio'), 'NEXUS-X-0005');
+    assert.equal(normalizeLensNexusCode('NEXUS-X-1000O'), 'NEXUS-X-10000');
+    assert.equal(normalizeLensNexusCode('NX I23456'), 'NEXUS-X-123456');
+    assert.equal(validId(normalizeLensNexusCode('NEXUS-X-1000O')), true);
     assert.equal(normalizeLensNexusCode('H2SO4 98% p.a.'), '');
   });
 });
@@ -582,5 +626,50 @@ describe('Seguridad HTML/URL/CSV y respaldos de inventario (módulos core/)', ()
     );
     assert.equal(fused.status, 'hypothesis');
     assert.equal(fused.identity, null);
+  });
+
+  test('CSP endurecida en index.html sin scripts inline y rechazo de gateway no-HTTPS', () => {
+    const html = readFileSync(resolve(root, 'index.html'), 'utf8');
+    const cspMatch = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+    assert.ok(cspMatch, 'index.html debe declarar meta Content-Security-Policy');
+    const csp = cspMatch[1];
+
+    for (const directive of [
+      "default-src 'self'",
+      "script-src 'self' 'wasm-unsafe-eval'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "connect-src 'self' https: blob: data:",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'none'"
+    ]) {
+      assert.ok(csp.includes(directive), `Falta directiva CSP: ${directive}`);
+    }
+    assert.ok(!/script-src[^;]*'unsafe-inline'/.test(csp), 'script-src no debe permitir unsafe-inline');
+    assert.ok(!/script-src[^;]*'unsafe-eval'/.test(csp), 'script-src no debe permitir unsafe-eval');
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, 'index.html no debe contener scripts inline');
+
+    const { NexusInstitutionalContext } = loadAppInternals();
+    const fakeDom = { querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+    const fakeStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+    const httpCtx = NexusInstitutionalContext.createInstitutionalContext({
+      DOM: fakeDom,
+      location: { href: 'https://escuela.example/lab/', hostname: 'escuela.example', pathname: '/lab/' },
+      localStorage: fakeStorage,
+      navigator: { onLine: false },
+      config: { xkiroGatewayUrl: 'http://inseguro.example/api' }
+    });
+    assert.equal(httpCtx.XKIRO_API, '');
+
+    const httpsCtx = NexusInstitutionalContext.createInstitutionalContext({
+      DOM: fakeDom,
+      location: { href: 'https://escuela.example/lab/', hostname: 'escuela.example', pathname: '/lab/' },
+      localStorage: fakeStorage,
+      navigator: { onLine: false },
+      config: { xkiroGatewayUrl: 'https://gateway.escuela.example/v1/' }
+    });
+    assert.equal(httpsCtx.XKIRO_API, 'https://gateway.escuela.example/v1');
   });
 });

@@ -48,10 +48,12 @@
   function nextId(records) {
     let max = 0;
     for (const r of Array.isArray(records) ? records : []) {
-      const m = String(r?.id || '').match(/(\d{4})$/);
+      const m = String(r?.id || '').trim().match(/^NEXUS-X-(\d{4,6})$/);
       if (m) max = Math.max(max, Number(m[1]));
     }
-    return `NEXUS-X-${String(max + 1).padStart(4, '0')}`;
+    const next = max + 1;
+    if (next > 999999) throw new Error('Se alcanzó el límite máximo de IDs NEXUS-X (999999).');
+    return `NEXUS-X-${String(next).padStart(4, '0')}`;
   }
 
   function inventoryStatus(r, now = new Date()) {

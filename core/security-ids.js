@@ -26,6 +26,8 @@
     }
   }
 
+  const NEXUS_ID_REGEX = /^NEXUS-X-(?:\d{4}|[1-9]\d{4,5})$/;
+
   function canonicalId(v) {
     const s = String(v ?? '').trim();
     const m = s.match(/(?:NEXUS[-_:]?X|X|NX)[-_: ]*(\d{1,6})$/i) || s.match(/^(\d{1,6})$/);
@@ -33,7 +35,7 @@
   }
 
   function validId(v) {
-    return /^NEXUS-X-\d{4}$/.test(String(v || ''));
+    return NEXUS_ID_REGEX.test(String(v || ''));
   }
 
   function qrExtractId(raw) {
@@ -46,7 +48,7 @@
 
   function normalizeLensNexusCode(text) {
     const source = String(text || '').toUpperCase();
-    const match = source.match(/(?:NEXUS\s*-\s*X|NEXUS\s+X|NX)\s*[-_: ]*\s*([0-9OI]{1,4})\b/);
+    const match = source.match(/(?:NEXUS\s*-\s*X|NEXUS\s+X|NX)\s*[-_: ]*\s*([0-9OI]{1,6})\b/);
     if (!match) return '';
     const digits = match[1].replace(/O/g, '0').replace(/I/g, '1');
     if (!/^\d{1,6}$/.test(digits)) return '';
