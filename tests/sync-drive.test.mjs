@@ -383,9 +383,11 @@ test('CSP y Service Worker: permisos de Google Drive/GIS y regla NetworkOnly', (
   assert.ok(sw.includes("url.hostname==='oauth2.googleapis.com'"));
   assert.ok(sw.includes("url.hostname==='www.googleapis.com'"));
 
-  // Higiene de config.js: googleDriveClientId debe permanecer vacío en el repositorio
+  // Validación de config.js: Client ID público válido de Google OAuth y sin Client Secret expuesto
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
   const cfgEnv = loadEnv(['config.js']);
-  assert.equal(cfgEnv.NEXUS_CONFIG.googleDriveClientId, '');
+  assert.match(cfgEnv.NEXUS_CONFIG.googleDriveClientId, /^[0-9]+-[a-z0-9-]+\.apps\.googleusercontent\.com$/i);
+  assert.doesNotMatch(cfgSrc, /GOCSPX-|client_secret|clientSecret/i);
 });
 
 test('HTTP 401 por token expirado: detiene reintento silencioso, no incrementa attempts y muestra Sesión expirada · Reconectar', async () => {
