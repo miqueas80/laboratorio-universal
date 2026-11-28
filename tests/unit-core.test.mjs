@@ -672,4 +672,13 @@ describe('Seguridad HTML/URL/CSV y respaldos de inventario (módulos core/)', ()
     });
     assert.equal(httpsCtx.XKIRO_API, 'https://gateway.escuela.example/v1');
   });
+
+  test('offline/v1/voice/vosk.js y su worker embebido no usan eval ni new Function (compatible con CSP estricta)', () => {
+    const voskSrc = readFileSync(resolve(root, 'offline/v1/voice/vosk.js'), 'utf8');
+    const match = voskSrc.match(/createBase64WorkerFactory\('([^']+)'/);
+    assert.ok(match, 'vosk.js debe contener el worker Base64');
+    const workerSrc = Buffer.from(match[1], 'base64').toString('utf8');
+    assert.doesNotMatch(workerSrc, /\bnew\s+Function\s*\(|new_\s*\(\s*Function\b|\beval\s*\(/);
+    assert.doesNotMatch(voskSrc, /\bnew\s+Function\s*\(|\beval\s*\(/);
+  });
 });

@@ -1305,11 +1305,14 @@
       voicePartialInterrupted = false;
       try {
         return await startOfflineVoice(engine, { forceWasm: true });
-      } catch {
+      } catch (error) {
         voiceMonitoring = false;
         voiceListening = false;
         $('#voiceStatus')?.classList.remove('active');
-        $('#voiceStatusText').textContent = 'Vosk local no disponible. Prepará voz offline y reintentá.';
+        const detail = String(error?.message || '').trim();
+        $('#voiceStatusText').textContent = detail
+          ? 'Voz local no disponible: ' + detail.slice(0, 140)
+          : 'Voz local no disponible. Prepará voz offline y reintentá.';
         return false;
       }
     }
