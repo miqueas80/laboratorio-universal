@@ -69,7 +69,8 @@
   // Vocabulario local es-AR: lenguaje natural del laboratorio, sin servicio cloud.
   // Incluimos vocabulario suelto, frases frecuentes y las sustancias reales.
   const terms=['nexus','nexos','nexo','nexus x','hola','buenas','abrir','abrí','abre','abrime',
-   'cerrar','cerrá','detené','frená','iniciá','inicia','prendé','prende','activá','activa',
+   'cerrar','cerrá','detener','detené','apagar','apagá','frená','iniciar','iniciá','inicia','prendé','prende','activá','activa',
+   'ir','volver','volvé','inicio','ajustes','configuración','configuracion','investiga','investigá','investigar',
    'poné','poneme','llevame','mostrame','muestra','explicame','explicá','decime',
    'busca','buscar','buscá','encontrame','encontrá','dónde','donde','qué','cual','cuál',
    'inventario','material','materiales','sustancias','documentos','archivos','ficha',
@@ -80,14 +81,18 @@
    'hoy','mañana','pasado mañana','lunes','martes','miércoles','jueves','viernes','sábado','domingo',
    'preparar','revisar','expo','ácido nítrico','ácido clorhídrico','ácido sulfúrico',
    'hidróxido','sodio','potasio','reactivo','probeta','pipeta','bureta','matraz',
-   'erlenmeyer','vaso','microscopio','balanza','agitador','mechero','y','el','la',
-   'los','las','de','en','para','con','que','quiero','necesito','ver','sobre','su','las','nuestro','haceme'];
+   'erlenmeyer','vaso','microscopio','balanza','agitador','mechero','y','a','al','el','la',
+   'los','las','de','en','para','con','que','quiero','necesito','ver','sobre','su','nuestro','haceme'];
   const clean=t=>String(t).toLowerCase().replace(/[^a-záéíóúüñ\s]/g,' ').replace(/\s+/g,' ').trim();
   const phrases=[
     'nexus abrí inventario','nexus mostrame el inventario','nexus poneme el inventario',
     'nexus llevame al inventario','nexus abrí documentos','nexus mostrame los documentos',
-    'nexus abrí lens','nexus iniciá la cámara','nexus prendé la cámara',
-    'nexus poné en marcha la cámara','nexus apagá la cámara',
+    'nexus abrí lens','nexus iniciá la cámara','nexus iniciar cámara lens','nexus iniciar cámara qr',
+    'nexus apagar cámara lens','nexus apagar cámara qr','nexus detener cámara lens','nexus detener cámara qr',
+    'nexus ir a inicio','nexus volver a inicio','nexus abrir inicio',
+    'nexus abrir ajustes','nexus ir a ajustes','nexus abrir configuración',
+    'nexus investiga sobre','nexus investigá sobre','nexus busca sobre','nexus buscá sobre',
+    'nexus prendé la cámara','nexus poné en marcha la cámara','nexus apagá la cámara',
     'nexus abrí el escáner qr','nexus buscá ácido nítrico',
     'nexus buscá ácido clorhídrico','nexus buscá ácido sulfúrico',
     'nexus abrí inventario y buscá ácido nítrico',

@@ -340,4 +340,101 @@ describe('Certificación P4 · Índice invertido, NEXUS Lens conservador y segur
     const followup = await app.ctx.nexusAgentTurn('¿cuál es su fórmula?', { speak: false, localOnly: true });
     assert.match(followup.answer, /HNO3/);
   });
+
+  test('comandos de voz normalizados: cámaras Lens/QR, inicio, ajustes e investigación sobre índice invertido', async () => {
+    const app = bootCertificationApp();
+
+    // 1. Apagar cámara Lens y variantes (detiene MediaStream y oculta visor)
+    let lensStopped = 0;
+    app.state.lensStream = { getTracks: () => [{ stop: () => { lensStopped++; } }] };
+    const offLens = await app.ctx.nexusAgentTurn('Nexus, apagar cámara lens.', { speak: false, localOnly: true });
+    assert.equal(offLens.actions[0]?.name, 'stop_lens_camera');
+    assert.equal(offLens.actions[0]?.result.ok, true);
+    assert.equal(lensStopped, 1);
+    assert.equal(app.state.lensStream, null);
+    assert.equal(app.elements.get('#lensStage').classList.contains('black'), true);
+
+    let lensStopped2 = 0;
+    app.state.lensStream = { getTracks: () => [{ stop: () => { lensStopped2++; } }] };
+    const closeLens = await app.ctx.nexusAgentTurn('¡Nexus! Cerrar cámara lens', { speak: false, localOnly: true });
+    assert.equal(closeLens.actions[0]?.name, 'stop_lens_camera');
+    assert.equal(lensStopped2, 1);
+
+    // 2. Iniciar cámara QR (abre vista QR) y apagar cámara QR (detiene MediaStream y oculta visor)
+    const planStartQr = app.ctx.fastAgentPlan('Nexus, iniciar cámara qr');
+    assert.equal(planStartQr?.action, 'start_camera');
+    await app.ctx.nexusAgentTurn('Nexus, iniciar cámara qr', { speak: false, localOnly: true });
+    assert.equal(app.state.view, 'qr');
+
+    let qrStopped = 0;
+    app.state.stream = { getTracks: () => [{ stop: () => { qrStopped++; } }] };
+    const offQr = await app.ctx.nexusAgentTurn('Nexus, apagar cámara qr', { speak: false, localOnly: true });
+    assert.equal(offQr.actions[0]?.name, 'stop_camera');
+    assert.equal(offQr.actions[0]?.result.ok, true);
+    assert.equal(qrStopped, 1);
+    assert.equal(app.state.stream, null);
+    assert.equal(app.elements.get('#qrStage').classList.contains('black'), true);
+
+    const detQr = app.ctx.fastAgentPlan('Nexus, detener cámara qr');
+    assert.equal(detQr?.action, 'stop_camera');
+
+    // 3. Ir a inicio / volver a inicio / abrir inicio
+    for (const phrase of ['Nexus, ir a inicio', 'Nexus, volver a inicio', 'Nexus, abrir inicio']) {
+      app.state.view = 'inventory';
+      const nav = await app.ctx.nexusAgentTurn(phrase, { speak: false, localOnly: true });
+      assert.equal(nav.actions[0]?.name, 'open_view');
+      assert.equal(app.state.view, 'dashboard');
+    }
+
+    // 4. Abrir ajustes / ir a ajustes / configuración
+    for (const phrase of ['Nexus, abrir ajustes', 'Nexus, ir a ajustes', 'Nexus, abrir configuración']) {
+      app.state.view = 'dashboard';
+      const nav = await app.ctx.nexusAgentTurn(phrase, { speak: false, localOnly: true });
+      assert.equal(nav.actions[0]?.name, 'open_view');
+      assert.equal(app.state.view, 'settings');
+    }
+
+    // 5. Investigar sobre <palabras clave> -> navega a Documentos y busca en el índice invertido
+    app.state.docs = [
+      {
+        name: 'Protocolo de titulación.pdf',
+        path: 'local:titulacion.pdf',
+        type: 'PDF',
+        source: 'archivo local',
+        chunks: ['Titulación ácido-base con fenolftaleína y bureta calibrada.'],
+        relations: [],
+        hasBlob: true
+      },
+      {
+        name: 'Normas generales.pdf',
+        path: 'local:normas.pdf',
+        type: 'PDF',
+        source: 'archivo local',
+        chunks: ['Uso obligatorio de guardapolvo y antiparras.'],
+        relations: [],
+        hasBlob: true
+      }
+    ];
+    app.ctx.rebuildDocTokenIndex(app.state.docs);
+
+    for (const phrase of [
+      'Nexus, investiga sobre fenolftaleína bureta',
+      'Nexus, investigá sobre fenolftaleína bureta!',
+      'Nexus, busca sobre fenolftaleína bureta',
+      'Nexus, buscá sobre fenolftaleína bureta',
+      'Nexus, investiga fenolftaleína bureta'
+    ]) {
+      app.state.view = 'dashboard';
+      const res = await app.ctx.nexusAgentTurn(phrase, { speak: false, localOnly: true });
+      assert.equal(res.actions[0]?.name, 'search_documents');
+      assert.equal(app.state.view, 'documents');
+      assert.equal(res.actions[0]?.result.data.count, 1);
+      assert.equal(res.actions[0]?.result.data.results[0].path, 'local:titulacion.pdf');
+    }
+
+    // 6. Conserva comandos previos que ya funcionaban
+    assert.equal(app.ctx.fastAgentPlan('Nexus, iniciar cámara lens')?.action, 'start_lens_camera');
+    assert.equal(app.ctx.fastAgentPlan('Nexus, abrir documentos')?.action, 'open_view');
+    assert.equal(app.ctx.fastAgentPlan('Nexus, abrir documentos')?.query, 'documents');
+  });
 });

@@ -571,25 +571,55 @@
       return { ok: true, data: { count: hits.length, results: hits.slice(0, 10).map(h => ({ name: h.d.name, path: h.d.path, score: h.score, excerpt: h.chunk.slice(0, 1200) })) } };
     }
 
+    function normalizeVoiceCommand(text) {
+      return String(text ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[¿?¡!.,;:]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/^(?:por favor|porfa|porfavor)\s+/, '')
+        .replace(/^(?:nexus(?:[- ]?x)?|nexo|nexos)\s+/, '')
+        .replace(/^(?:por favor|porfa|porfavor|quiero que|necesito que|podes|podrias)\s+/, '')
+        .trim();
+    }
+
     function contextualLocalPlan(q) {
-      const n = norm(q).replace(/^(?:nexus(?:[- ]?x)?)[,:\s]+/, '').replace(/^(?:por favor|porfa|quiero que|necesito que|podes|podrias)\s+/, '').replace(/[?.!,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
-      if (/^(?:como|por que|que ocurre|que pasa|explica|explicame)\b/.test(n)) return null;
-      const start = /^(?:inicia|iniciar|arranca|arrancar|activa|activar|enciende|encender|prende|prender|prendi|pone|poneme|pone en marcha|abri|abre|abrir|quiero iniciar|quiero activar|mostrame|muestrame)\s+(?:(?:la|el|una)\s+)?(?:camara|video|escanner|escaner)(?:\s+(?:de|del|en)\s+(?:nexus\s+)?(lens|qr|vision))?$/;
-      const stop = /^(?:detene|detener|frena|frenar|apaga|apagar|para|parar|cerrar|cerra|cierra)\s+(?:(?:la|el)\s+)?(?:camara|video|escanner|escaner)(?:\s+(?:de|del|en)\s+(?:nexus\s+)?(lens|qr|vision))?$/;
+      const n = normalizeVoiceCommand(q);
+      if (!n || /^(?:como|por que|que ocurre|que pasa|explica|explicame)\b/.test(n)) return null;
+      const start = /^(?:inicia|iniciar|arranca|arrancar|activa|activar|enciende|encender|prende|prender|prendi|pone|poneme|pone en marcha|abri|abre|abrir|quiero iniciar|quiero activar|mostrame|muestrame)\s+(?:(?:la|el|una)\s+)?(?:camara|video|escanner|escaner)(?:\s+(?:(?:de|del|en)\s+)?(?:nexus\s+)?(lens|lente|qr|codigo qr|vision))?$/;
+      const stop = /^(?:deten|detene|detener|frena|frenar|apaga|apagar|para|parar|cerrar|cerra|cierra)\s+(?:(?:la|el)\s+)?(?:camara|video|escanner|escaner)(?:\s+(?:(?:de|del|en)\s+)?(?:nexus\s+)?(lens|lente|qr|codigo qr|vision))?$/;
       const startMatch = n.match(start), stopMatch = n.match(stop);
       if (startMatch || stopMatch) {
-        const target = (startMatch || stopMatch)[1] || state.view;
-        if (['lens', 'vision'].includes(target)) return { action: startMatch ? 'start_lens_camera' : 'stop_lens_camera' };
-        if (target === 'qr') return { action: startMatch ? 'start_camera' : 'stop_camera' };
+        const rawTarget = (startMatch || stopMatch)[1] || state.view;
+        if (['lens', 'lente', 'vision'].includes(rawTarget)) return { action: startMatch ? 'start_lens_camera' : 'stop_lens_camera' };
+        if (rawTarget === 'qr' || rawTarget === 'codigo qr') return { action: startMatch ? 'start_camera' : 'stop_camera' };
         return { clarification: '¿Querés usar la cámara de NEXUS Lens o el escáner QR? Decime «iniciá cámara Lens» o «iniciá cámara QR».' };
       }
-      const navigate = n.match(/^(?:llevame|lleva|poneme|pone|mostrame|mostrar|quiero ver|necesito ver|entra|anda)\s+(?:(?:a|al|el|la|los)\s+)?(inventario|documentos|archivos|calendario|agenda|lens|qr|inicio|ajustes|informes)$/);
+      const navigate = n.match(/^(?:ir|ve|volver|volve|abrir|abre|abri|abrime|llevame|lleva|poneme|pone|mostrame|muestrame|mostrar|quiero ver|necesito ver|entrar|entra|anda)\s+(?:(?:a|al|el|la|los|las)\s+)?(inventario|documentos|archivos|calendario|agenda|lens|qr|inicio|home|panel|dashboard|ajustes|configuracion|informes)$/);
       if (navigate) {
-        const views = { inventario: 'inventory', documentos: 'documents', archivos: 'documents', inicio: 'dashboard', ajustes: 'settings', informes: 'reports' };
+        const views = {
+          inventario: 'inventory',
+          documentos: 'documents',
+          archivos: 'documents',
+          inicio: 'dashboard',
+          home: 'dashboard',
+          panel: 'dashboard',
+          dashboard: 'dashboard',
+          ajustes: 'settings',
+          configuracion: 'settings',
+          informes: 'reports'
+        };
         if (navigate[1] === 'lens') return { action: 'open_lens' };
         if (navigate[1] === 'qr') return { action: 'open_qr' };
         if (['calendario', 'agenda'].includes(navigate[1])) return { action: 'open_calendar' };
         return { action: 'open_view', query: views[navigate[1]] };
+      }
+      const investigateDocs = n.match(/^(?:investiga|investigar)\s+(?:(?:sobre|acerca de|de)\s+)?(.+)$/) ||
+        n.match(/^(?:busca|buscar|buscame)\s+(?:sobre|acerca de)\s+(.+)$/);
+      if (investigateDocs && investigateDocs[1]?.trim()) {
+        return { action: 'search_documents', query: investigateDocs[1].trim() };
       }
       const locationMatch = n.match(/^(?:donde (?:guardamos|tenemos|esta|se encuentra)|en que lugar (?:guardamos|esta))\s+(?:el|la|los|las)?\s*(.+)$/);
       if (locationMatch && locationMatch[1]) return { action: 'search_inventory', query: locationMatch[1] };
@@ -601,70 +631,74 @@
 
     function parseLocalAssistantAction(q) {
       const raw = String(q || '').trim();
-      let n = norm(raw).replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+      let n = normalizeVoiceCommand(raw);
       if (!n) return null;
       const chainParts = n.split(/\s+y\s+/).map(x => x.trim()).filter(Boolean);
       if (chainParts.length > 1) {
         const plans = chainParts.map(part => parseLocalAssistantAction(part));
         if (plans.every(Boolean)) return { action: 'sequence', steps: plans };
       }
-      n = n.replace(/^(por favor|porfa|porfavor)\s+/, '').replace(/^(quiero que|necesito que|podrias|podes|podes por favor|podés|podrías)\s+/, '').replace(/^(nexus(?:[- ]?x)?)[,;:\s]+/, '').trim();
       let docMatch = n.match(/^(?:muestra|mostrame|muestrame|mostrar|busca|buscar|encontra|consulta)\s+(?:los?\s+)?(?:documentos?|archivos?|ficheros?)\s+(?:(?:sobre|de|acerca de|relacionados con)\s+)?(.+)$/);
       if (docMatch) return { action: 'search_documents', query: docMatch[1].trim() };
       docMatch = n.match(/^(?:que|cuales)\s+documentos?\s+(?:tenemos|hay)\s+(?:sobre|de)\s+(.+)$/);
       if (docMatch) return { action: 'search_documents', query: docMatch[1].trim() };
+      docMatch = n.match(/^(?:investiga|investigar)\s+(?:(?:sobre|acerca de|de)\s+)?(.+)$/) ||
+        n.match(/^(?:busca|buscar|buscame)\s+(?:sobre|acerca de)\s+(.+)$/);
+      if (docMatch && docMatch[1]?.trim()) return { action: 'search_documents', query: docMatch[1].trim() };
       if (/^(?:(?:decime|dime|muestra|mostrame)\s+)?(?:el\s+)?estado(?:\s+del\s+sistema)?$/.test(n)) return { action: 'status' };
-      const openPrefix = '(?:abrir|abre|abri|abrime|ir a|ir al|ve a|ve al|anda a|anda al|andá a|andá al|entrar a|entrar al|entra a|entra al|mostrar|mostrame|muestrame|muéstrame|volver a|volver al|volve a|volve al|volvé a|volvé al)';
+      const openPrefix = '(?:abrir|abre|abri|abrime|ir a|ir al|ve a|ve al|anda a|anda al|entrar a|entrar al|entra a|entra al|mostrar|mostrame|muestrame|volver a|volver al|volve a|volve al)';
       const targetPrefix = '(?:el|la|los|las|al|a|del|de)?\\s*';
-      const views = { inicio: 'dashboard', home: 'dashboard', panel: 'dashboard', dashboard: 'dashboard', inventario: 'inventory', material: 'inventory', materiales: 'inventory', stock: 'inventory', investigacion: 'research', investigar: 'research', ia: 'ai', 'nexus ia': 'ai', asistente: 'ai', 'asistente ia': 'ai', qr: 'qr', 'codigo qr': 'qr', codigo: 'qr', escaner: 'qr', scanner: 'qr', camara: 'qr', cámara: 'qr', documentos: 'documents', archivos: 'documents', ficheros: 'documents', informes: 'reports', reportes: 'reports', ajustes: 'settings', configuracion: 'settings', 'configuración': 'settings' };
+      const views = { inicio: 'dashboard', home: 'dashboard', panel: 'dashboard', dashboard: 'dashboard', inventario: 'inventory', material: 'inventory', materiales: 'inventory', stock: 'inventory', investigacion: 'research', investigar: 'research', ia: 'ai', 'nexus ia': 'ai', asistente: 'ai', 'asistente ia': 'ai', qr: 'qr', 'codigo qr': 'qr', codigo: 'qr', escaner: 'qr', scanner: 'qr', camara: 'qr', documentos: 'documents', archivos: 'documents', ficheros: 'documents', informes: 'reports', reportes: 'reports', ajustes: 'settings', configuracion: 'settings' };
       for (const [label, view] of Object.entries(views)) {
         const m = n.match(new RegExp('^' + openPrefix + '\\s+' + targetPrefix + '(' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')$'));
         if (m) return view === 'qr' ? { action: 'open_qr' } : { action: 'open_view', query: view };
       }
-      if (/^(?:volver|volve|volvé|anda|andá|ir)\s+(?:al\s+)?inicio$/.test(n)) return { action: 'open_view', query: 'dashboard' };
-      let m = n.match(/^(?:buscar|busca|buscá|encontra|encontrar|encontrá|encontr[aá]|consulta|consultar|mostrame|muestrame|muéstrame|mostrar)\s+(?:en\s+)?(?:el\s+)?inventario\s+(?:la|el)?\s*(.+)$/);
+      if (/^(?:volver|volve|anda|ir)\s+(?:(?:a|al)\s+)?inicio$/.test(n)) return { action: 'open_view', query: 'dashboard' };
+      let m = n.match(/^(?:buscar|busca|encontra|encontrar|consulta|consultar|mostrame|muestrame|mostrar)\s+(?:en\s+)?(?:el\s+)?inventario\s+(?:la|el)?\s*(.+)$/);
       if (m) return { action: 'search_inventory', query: m[1].trim() };
-      m = n.match(/^(?:buscar|busca|buscá|encontra|encontrar|encontrá|encontr[aá]|consulta|consultar)\s+(?:la|el)?\s*(?:formula|fórmula)\s+(?:de\s+)?(.+)$/);
+      m = n.match(/^(?:buscar|busca|encontra|encontrar|consulta|consultar)\s+(?:la|el)?\s*formula\s+(?:de\s+)?(.+)$/);
       if (m) return { action: 'search_inventory', query: m[1].trim() };
-      m = n.match(/^(?:que|qué)\s+(?:formula|fórmula)\s+(?:tiene|es)\s+(.+)$/);
+      m = n.match(/^que\s+formula\s+(?:tiene|es)\s+(.+)$/);
       if (m) return { action: 'search_inventory', query: m[1].trim() };
-      m = n.match(/^(?:donde|dónde)\s+(?:esta|está|se encuentra)\s+(?:el|la|los|las)?\s*(.+)$/);
+      m = n.match(/^donde\s+(?:esta|se encuentra)\s+(?:el|la|los|las)?\s*(.+)$/);
       if (m) return { action: 'search_inventory', query: m[1].trim() };
-      m = n.match(/^(?:abrir|abre|abri|abrime|mostrar|muestra|mostrame|muéstrame)\s+(?:la\s+)?(?:sustancia|material|ficha)\s+(.+)$/);
+      m = n.match(/^(?:abrir|abre|abri|abrime|mostrar|muestra|mostrame)\s+(?:la\s+)?(?:sustancia|material|ficha)\s+(.+)$/);
       if (m) return { action: 'open_item', query: m[1].trim() };
-      m = n.match(/^(?:buscar|busca|buscá|encontra|encontrar|encontrá|encontr[aá]|consulta|consultar)\s+(?:el\s+)?(?:archivo|documento|fichero)\s+(.+)$/);
+      m = n.match(/^(?:buscar|busca|encontra|encontrar|consulta|consultar)\s+(?:el\s+)?(?:archivo|documento|fichero)\s+(.+)$/);
       if (m) return { action: 'search_documents', query: m[1].trim() };
-      m = n.match(/^(?:abrir|abre|abri|abrime|mostrar|muestra|mostrame|muéstrame)\s+(?:el\s+)?(?:archivo|documento|fichero)\s+(.+)$/);
+      m = n.match(/^(?:abrir|abre|abri|abrime|mostrar|muestra|mostrame)\s+(?:el\s+)?(?:archivo|documento|fichero)\s+(.+)$/);
       if (m) return { action: 'open_document', query: m[1].trim() };
-      m = n.match(/^(?:identifica|identificar|identificá|resolver|resolve|resolvé|buscar|busca|buscá)\s+(?:el\s+)?(?:codigo|código)\s+((?:nexus[- ]?x|nx)[- :#]*\d{1,6})$/);
+      m = n.match(/^(?:identifica|identificar|resolver|resolve|buscar|busca)\s+(?:el\s+)?codigo\s+((?:nexus[- ]?x|nx)[- :#]*\d{1,6})$/);
       if (m) return { action: 'identify_lens_code', code: m[1].trim() };
-      if (/^(?:abrir|abre|abri|abrime|mostrar|mostrame|muestra)\s+(?:el\s+)?(?:modulo\s+de\s+)?(?:nexus\s+)?(?:lens|vision|visión)$/.test(n)) return { action: 'open_lens' };
-      if (/^(?:inicia|iniciar|iniciá|enciende|prende|activar|activa|abre|abrir)\s+(?:la\s+)?(?:camara|cámara)\s+(?:de\s+)?(?:nexus\s+)?(?:lens|vision|visión)$/.test(n)) return { action: 'start_lens_camera' };
-      if (/^(?:detener|detene|detén|apagar|apaga|parar|para)\s+(?:la\s+)?(?:camara|cámara)\s+(?:de\s+)?(?:nexus\s+)?(?:lens|vision|visión)$/.test(n)) return { action: 'stop_lens_camera' };
-      if (/^(?:analiza|analizar|analizá|escanea|escanear|escané)\s+(?:lo\s+que\s+ve|la\s+camara|la\s+cámara)\s+(?:de\s+)?(?:nexus\s+)?(?:lens|vision|visión)$/.test(n)) return { action: 'analyze_lens_camera' };
+      if (/^(?:abrir|abre|abri|abrime|mostrar|mostrame|muestra)\s+(?:el\s+)?(?:modulo\s+de\s+)?(?:nexus\s+)?(?:lens|lente|vision)$/.test(n)) return { action: 'open_lens' };
+      if (/^(?:inicia|iniciar|enciende|prende|prender|activar|activa|abre|abrir)\s+(?:la\s+)?camara\s+(?:(?:de|del|en)\s+)?(?:nexus\s+)?(?:lens|lente|vision)$/.test(n)) return { action: 'start_lens_camera' };
+      if (/^(?:deten|detener|detene|apagar|apaga|cerrar|cerra|cierra|parar|para)\s+(?:la\s+)?camara\s+(?:(?:de|del|en)\s+)?(?:nexus\s+)?(?:lens|lente|vision)$/.test(n)) return { action: 'stop_lens_camera' };
+      if (/^(?:inicia|iniciar|empieza|enciende|prende|prender|activar|activa|abre|abrir)\s+(?:la\s+)?(?:camara|escaner|scanner)\s+(?:(?:de|del|en)\s+)?(?:codigo\s+)?qr$/.test(n)) return { action: 'start_camera' };
+      if (/^(?:deten|detener|detene|apagar|apaga|cerrar|cerra|cierra|parar|para)\s+(?:la\s+)?(?:camara|escaner|scanner)\s+(?:(?:de|del|en)\s+)?(?:codigo\s+)?qr$/.test(n)) return { action: 'stop_camera' };
+      if (/^(?:analiza|analizar|escanea|escanear|escane)\s+(?:lo\s+que\s+ve|la\s+camara)\s+(?:de\s+)?(?:nexus\s+)?(?:lens|vision)$/.test(n)) return { action: 'analyze_lens_camera' };
       if (/^(?:abrir|abre|abrime|mostrar|mostrame|muestra)\s+(?:el\s+)?(?:calendario|agenda)$/.test(n)) return { action: 'open_calendar' };
-      m = n.match(/^(?:crear|crea|agrega|agregar|añade|anade)\s+(?:un\s+)?(?:evento|recordatorio)\s+(?:el\s+)?(\d{4}-\d{2}-\d{2})\s+(?:de\s+)?(.+)$/);
+      m = n.match(/^(?:crear|crea|agrega|agregar|anade|anadir)\s+(?:un\s+)?(?:evento|recordatorio)\s+(?:el\s+)?(\d{4}-\d{2}-\d{2})\s+(?:de\s+)?(.+)$/);
       if (m) return { action: 'create_calendar_event', date: m[1], text: m[2].trim() };
       m = n.match(/^(?:confirmo\s+)?(?:elimina|eliminar|borra|borrar|quita|quitar)\s+(?:el\s+)?(?:evento|recordatorio)\s+(?:del\s+)?(\d{4}-\d{2}-\d{2})\s+(.+)\s+confirm(?:o|ar)?$/);
       if (m) return { action: 'delete_calendar_event', date: m[1], text: m[2].trim().replace(/\s+confirm(?:o|ar)?$/, ''), confirm: true };
       if (/^(?:abrir|abre|abrime)\s+(?:la\s+)?busqueda(?:\s+de\s+internet|web)?$/.test(n)) return { action: 'open_view', query: 'research' };
-      m = n.match(/^(?:buscar|busca|buscá|investigar|investiga|consulta|consultar)\s+(.+)$/);
+      m = n.match(/^(?:buscar|busca|consulta|consultar)\s+(.+)$/);
       if (m) return { action: 'research', query: m[1].trim() };
       if (/^(?:sincroniza|sincronizar|actualiza|actualizar)\s+(?:el\s+)?repositorio/.test(n)) return { action: 'sync_repository' };
       if (/^(?:exporta|exportar|descarga|descargar)\s+(?:el\s+)?inventario/.test(n)) return { action: 'export_inventory' };
       if (/^(?:exporta|exportar|descarga|descargar)\s+(?:el\s+)?(?:informe|reporte)/.test(n)) return { action: 'export_report' };
       if (/\b(?:activa|activar|enciende|encender|prende|prender)\s+(?:internet|web)/.test(n)) return { action: 'toggle_web', enabled: true };
       if (/(?:desactiva|desactivar|apaga|apagar)\s+(?:internet|web)/.test(n)) return { action: 'toggle_web', enabled: false };
-      if (/^(?:estado|diagnostico|diagnóstico|integridad)$/.test(n)) return { action: 'status' };
-      if (/^(?:inicia|iniciar|iniciá|empieza|empezá|enciende|prende|abre|abrir)\s+(?:la\s+)?(?:camara|cámara|scanner|escáner|escaner)$/.test(n)) return { action: 'start_camera' };
-      if (/^(?:deten|detener|apaga|apagar|para|parar)\s+(?:la\s+)?(?:camara|cámara)$/.test(n)) return { action: 'stop_camera' };
+      if (/^(?:estado|diagnostico|integridad)$/.test(n)) return { action: 'status' };
+      if (/^(?:inicia|iniciar|empieza|enciende|prende|abrir|abre)\s+(?:la\s+)?(?:camara|scanner|escaner)$/.test(n)) return { action: 'start_camera' };
+      if (/^(?:deten|detene|detener|apaga|apagar|cerrar|cerra|cierra|para|parar)\s+(?:la\s+)?(?:camara|scanner|escaner)$/.test(n)) return { action: 'stop_camera' };
       if (/^(?:analiza|analizar|escanea|escanear|mira|mirar)\s+(?:lo\s+que\s+ves|la\s+camara|lo\s+que\s+tiene\s+enfrente|el\s+envase|esto|lo\s+que\s+hay\s+enfrente)/.test(n)) return { action: 'analyze_camera' };
       if (/^(?:activa|activar|enciende|encender)\s+(?:la\s+)?(?:escucha|vigilancia|voz)$/.test(n)) return { action: 'start_voice' };
       if (/^(?:deten|detener|apaga|apagar|silencia|silenciar)\s+(?:la\s+)?(?:escucha|vigilancia|voz)$/.test(n)) return { action: 'stop_voice' };
       if (/^(?:limpia|limpiar|reinicia|reiniciar)\s+(?:la\s+)?conversacion$/.test(n)) return { action: 'clear_chat' };
       m = n.match(/^(?:elimina|eliminar|borra|borrar|quita|quitar)\s+(?:del\s+)?inventario\s+(.+)\s+(?:confirmo|confirmar)$|^(?:confirmo|confirmar)\s+(?:eliminar|borrar|quitar)\s+(.+)$/);
       if (m) return { action: 'delete_inventory_item', query: (m[1] || m[2]).trim(), confirm: true };
-      m = n.match(/^(?:actualiza|actualizar|modifica|modificar)\s+(.+?)\s+(?:formula|fórmula)\s+(.+)$/);
+      m = n.match(/^(?:actualiza|actualizar|modifica|modificar)\s+(.+?)\s+formula\s+(.+)$/);
       if (m) return { action: 'update_inventory_item', query: m[1].trim(), formula: raw.match(/(?:formula|fórmula)\s+(.+)$/i)?.[1]?.trim() || m[2].trim() };
       return null;
     }
@@ -733,8 +767,10 @@
       if (action.action === 'research') return 'Listo. Inicié la investigación local.';
       if (action.action === 'open_qr') return 'Abrí el escáner QR.';
       if (action.action === 'open_lens') return 'NEXUS Lens está listo.';
-      if (action.action === 'start_camera') return result.ok ? 'Cámara iniciada.' : 'No pude iniciar la cámara.';
-      if (action.action === 'stop_camera') return 'Cámara detenida.';
+      if (action.action === 'start_camera') return result.ok ? 'Cámara QR iniciada.' : 'No pude iniciar la cámara QR.';
+      if (action.action === 'stop_camera') return 'Cámara QR detenida.';
+      if (action.action === 'start_lens_camera') return result.ok ? 'Cámara NEXUS Lens iniciada.' : 'No pude iniciar la cámara NEXUS Lens.';
+      if (action.action === 'stop_lens_camera') return 'Cámara NEXUS Lens detenida.';
       if (action.action === 'open_view') {
         const names = { dashboard: 'inicio', inventory: 'inventario', research: 'investigación', ai: 'NEXUS IA', documents: 'documentos', reports: 'informes', settings: 'ajustes' };
         return `Listo. Abrí ${names[action.view || action.query] || 'el módulo solicitado'}.`;
