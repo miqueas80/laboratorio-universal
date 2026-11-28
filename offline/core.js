@@ -84,7 +84,9 @@
    'erlenmeyer','vaso','microscopio','balanza','agitador','mechero','y','a','al','el','la',
    'los','las','de','en','para','con','que','quiero','necesito','ver','sobre','su','nuestro','haceme',
    'temperatura','grados','presión','presion','hectopascales','humedad','foco','focos','led','leds','luz','luces',
-   'uno','dos','primero','primer','segundo','encender','encendé','enciende','activar','desactivar','revisá','medí','cuánto','cuántos'];
+   'uno','dos','primero','primer','segundo','encender','encendé','enciende','activar','desactivar','revisá','medí','cuánto','cuántos',
+   'internet','web','on','off','habilitar','habilitá','conectar','conectá','desconectar','desconectá','cortar','cortá','modo',
+   'sincronizar','sincronizá','respaldar','respaldá','subir','subí','drive','ahora'];
   const clean=t=>String(t).toLowerCase().replace(/[^a-záéíóúüñ\s]/g,' ').replace(/\s+/g,' ').trim();
   const phrases=[
     'nexus abrí inventario','nexus mostrame el inventario','nexus poneme el inventario',
@@ -111,7 +113,12 @@
     'nexus cerrar la cámara','nexus mostrámelo','nexus abrí la ficha',
     'nexus revisá temperatura','nexus revisá la temperatura','nexus cuántos grados hay',
     'nexus revisá humedad','nexus revisá presión','nexus prendé foco uno','nexus apagá foco uno',
-    'nexus prendé foco dos','nexus apagá foco dos','nexus encendé el primer foco','nexus apagá el segundo foco'
+    'nexus prendé foco dos','nexus apagá foco dos','nexus encendé el primer foco','nexus apagá el segundo foco',
+    'nexus activar internet','nexus apagar internet','nexus encender internet','nexus desactivar internet',
+    'nexus habilitar internet','nexus conectar internet','nexus desconectar internet','nexus cortar internet',
+    'nexus internet on','nexus internet off',
+    'nexus sincronizar documentos','nexus sincronizar ahora','nexus sincronizar drive',
+    'nexus respaldar documentos','nexus subir documentos'
   ];
   // Conservar el límite histórico del diccionario dinámico para evitar
   // modelos enormes, y no inventar clases de sustancias ajenas al inventario.

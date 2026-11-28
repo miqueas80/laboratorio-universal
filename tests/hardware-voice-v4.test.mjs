@@ -10,6 +10,7 @@ function loadScripts(files, baseEnv = {}) {
   const ctx = {
     console,
     URL,
+    Event,
     TextEncoder,
     TextDecoder,
     setTimeout,
@@ -326,4 +327,253 @@ test('Integración ActionRegistry + nexusAgentTurn: hardware ESP32, Voice V4 y c
   assert.ok(views.includes('dashboard'));
   assert.ok(views.includes('settings'));
   assert.ok(docQueries.includes('acidos fuertes'));
+});
+
+test('Comandos de voz de modo internet (ON/OFF): variantes, disparo de handler UI e idempotencia', async () => {
+  const env = loadScripts([
+    'core/security-ids.js',
+    'core/inventory-domain.js',
+    'core/calendar-domain.js',
+    'offline/voice-language.js',
+    'hardware/bridge.js',
+    'core/agent-calendar-xkiro.js'
+  ]);
+
+  const spoken = [];
+  let clickCount = 0;
+  let changeEvents = 0;
+  let driveUiUpdates = 0;
+  const webToggleBtn = {
+    textContent: '🌐 Internet: OFF',
+    title: '',
+    attrs: {},
+    setAttribute(k, v) { this.attrs[k] = v; },
+    onclick: null,
+    click() {
+      clickCount++;
+      this.onclick?.();
+    },
+    dispatchEvent(ev) {
+      if (ev?.type === 'change') changeEvents++;
+      return true;
+    }
+  };
+
+  const state = {
+    view: 'ai',
+    web: false,
+    inventory: [],
+    docs: [],
+    activity: [],
+    agentHistory: [],
+    agentAudit: [],
+    docIndexReady: true
+  };
+  const health = { documents: 'disponible', xkiro: { status: 'desactivado' }, errors: [] };
+  const dummyEl = () => ({ textContent: '', innerHTML: '', value: '', classList: { toggle() {}, add() {}, remove() {} }, focus() {}, setAttribute() {} });
+
+  const ctx = {
+    $: sel => (sel === '#webToggle' ? webToggleBtn : dummyEl()),
+    $$: () => [],
+    navigator: { onLine: false },
+    state,
+    health,
+    installationStore: { getItem: () => null, setItem() {} },
+    externalRequests: new Set(),
+    XKIRO_API: '',
+    XKIRO_GATEWAY_HOST: '',
+    writeStorage() {},
+    readJsonStorage: (_k, d) => d,
+    toast() {},
+    showModal() {},
+    saveActivity() {},
+    fetchTimeout: async () => { throw new Error('offline'); },
+    retryDelay: () => 1000,
+    setView(v) { state.view = v; },
+    updateNetworkStatus() {},
+    speakText: t => spoken.push(t),
+    searchLocal: () => [],
+    documentSearch: () => [],
+    renderDocuments() {},
+    documentSummary: () => '',
+    openDocumentViewer: async () => {},
+    runIntegrity: () => ({ ok: true, recordCount: 0, uniqueIds: 0 }),
+    renderDriveSyncUI: async () => { driveUiUpdates++; }
+  };
+
+  const agent = env.NexusAgentCalendarXKiro.createAgentCalendarXKiroModule(ctx);
+  // Mismo handler manual de app.js
+  webToggleBtn.onclick = () => { agent.setInternetMode(!state.web, { silent: true }); };
+
+  // 1) Todas las variantes de activar internet pasan de OFF a ON
+  for (const phrase of [
+    'Nexus, activar internet',
+    'Nexus, encender internet',
+    'Nexus, ¡prendé internet!',
+    'Nexus, habilitar internet',
+    'Nexus, conectar internet',
+    'Nexus, internet ON'
+  ]) {
+    state.web = false;
+    const prevClicks = clickCount;
+    const turn = await agent.nexusAgentTurn(phrase, { speak: true, localOnly: true });
+    assert.equal(turn.actions[0]?.name, 'toggle_web', `Falló reconocimiento para: ${phrase}`);
+    assert.equal(turn.actions[0]?.args?.enabled, true);
+    assert.equal(state.web, true, `Estado debe quedar ON para: ${phrase}`);
+    assert.equal(webToggleBtn.attrs['aria-pressed'], 'true');
+    assert.equal(clickCount, prevClicks + 1, `Debe disparar el handler UI real para: ${phrase}`);
+  }
+  assert.ok(changeEvents >= 6);
+  assert.ok(driveUiUpdates >= 6);
+
+  // 2) Todas las variantes de apagar internet pasan de ON a OFF
+  for (const phrase of [
+    'Nexus, apagar internet',
+    'Nexus, desactivar internet',
+    'Nexus, desconectar internet',
+    'Nexus, cortar internet',
+    'Nexus, internet off'
+  ]) {
+    state.web = true;
+    const prevClicks = clickCount;
+    const turn = await agent.nexusAgentTurn(phrase, { speak: true, localOnly: true });
+    assert.equal(turn.actions[0]?.name, 'toggle_web', `Falló reconocimiento para: ${phrase}`);
+    assert.equal(turn.actions[0]?.args?.enabled, false);
+    assert.equal(state.web, false, `Estado debe quedar OFF para: ${phrase}`);
+    assert.equal(webToggleBtn.attrs['aria-pressed'], 'false');
+    assert.equal(clickCount, prevClicks + 1, `Debe disparar el handler UI real para: ${phrase}`);
+  }
+
+  // 3) Idempotencia: repetir ON cuando ya está ON NO lo apaga ni dispara click ciego
+  state.web = true;
+  const clicksBeforeIdemOn = clickCount;
+  const idemOn = await agent.nexusAgentTurn('Nexus, activar internet', { speak: true, localOnly: true });
+  assert.equal(idemOn.actions[0]?.result?.ok, true);
+  assert.equal(state.web, true);
+  assert.equal(clickCount, clicksBeforeIdemOn);
+  assert.match(idemOn.answer, /ya está activado/i);
+
+  // Idempotencia: repetir OFF cuando ya está OFF NO lo prende ni dispara click ciego
+  state.web = false;
+  const clicksBeforeIdemOff = clickCount;
+  const idemOff = await agent.nexusAgentTurn('Nexus, apagar internet', { speak: true, localOnly: true });
+  assert.equal(idemOff.actions[0]?.result?.ok, true);
+  assert.equal(state.web, false);
+  assert.equal(clickCount, clicksBeforeIdemOff);
+  assert.match(idemOff.answer, /ya está desactivado/i);
+
+  // 4) Verificar que la interfaz documenta ambos comandos
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('Nexus, activar internet'));
+  assert.ok(html.includes('Nexus, apagar internet'));
+});
+
+test('Comando de voz sincronizar documentos con Google Drive: variantes, avisos sin internet/sesión y ejecución real', async () => {
+  const env = loadScripts([
+    'core/security-ids.js',
+    'core/inventory-domain.js',
+    'core/calendar-domain.js',
+    'offline/voice-language.js',
+    'hardware/bridge.js',
+    'core/agent-calendar-xkiro.js'
+  ]);
+
+  const syncCalls = [];
+  let driveConnected = false;
+  let driveSyncResult = { ok: true, pushed: 2, pulled: 1, backedUpCount: 3 };
+
+  const state = {
+    view: 'ai',
+    web: false,
+    inventory: [],
+    docs: [],
+    activity: [],
+    agentHistory: [],
+    agentAudit: [],
+    docIndexReady: true
+  };
+  const health = { documents: 'disponible', xkiro: { status: 'desactivado' }, errors: [] };
+  const dummyEl = () => ({ textContent: '', innerHTML: '', value: '', classList: { toggle() {}, add() {}, remove() {} }, focus() {}, setAttribute() {} });
+
+  const ctx = {
+    $: dummyEl,
+    $$: () => [],
+    navigator: { onLine: true },
+    state,
+    health,
+    installationStore: { getItem: () => null, setItem() {} },
+    externalRequests: new Set(),
+    XKIRO_API: '',
+    XKIRO_GATEWAY_HOST: '',
+    writeStorage() {},
+    readJsonStorage: (_k, d) => d,
+    toast() {},
+    showModal() {},
+    saveActivity() {},
+    fetchTimeout: async () => { throw new Error('offline'); },
+    retryDelay: () => 1000,
+    setView(v) { state.view = v; },
+    updateNetworkStatus() {},
+    speakText() {},
+    searchLocal: () => [],
+    documentSearch: () => [],
+    renderDocuments() {},
+    documentSummary: () => '',
+    openDocumentViewer: async () => {},
+    runIntegrity: () => ({ ok: true, recordCount: 0, uniqueIds: 0 }),
+    getSyncMeta: () => ({ connected: driveConnected, hasToken: driveConnected }),
+    syncNow: async opts => {
+      syncCalls.push(opts);
+      return driveSyncResult;
+    }
+  };
+
+  const agent = env.NexusAgentCalendarXKiro.createAgentCalendarXKiroModule(ctx);
+
+  // 1) Internet OFF -> avisa que primero hay que activar internet y NO invoca syncNow
+  state.web = false;
+  driveConnected = true;
+  const offTurn = await agent.nexusAgentTurn('Nexus, sincronizar documentos', { speak: false, localOnly: true });
+  assert.equal(offTurn.actions[0]?.name, 'sync_drive');
+  assert.equal(offTurn.actions[0]?.result?.ok, false);
+  assert.match(offTurn.answer, /activar internet/i);
+  assert.equal(syncCalls.length, 0);
+
+  // 2) Internet ON pero Google Drive desconectado -> avisa conectar desde interfaz y NO invoca syncNow
+  state.web = true;
+  driveConnected = false;
+  const noAuthTurn = await agent.nexusAgentTurn('Nexus, sincronizar documentos', { speak: false, localOnly: true });
+  assert.equal(noAuthTurn.actions[0]?.name, 'sync_drive');
+  assert.equal(noAuthTurn.actions[0]?.result?.ok, false);
+  assert.match(noAuthTurn.answer, /Google Drive no está conectado/i);
+  assert.equal(syncCalls.length, 0);
+
+  // 3) Internet ON y Google Drive conectado -> todas las variantes disparan syncNow({ interactive: false, reason: 'voice' })
+  state.web = true;
+  driveConnected = true;
+  for (const phrase of [
+    'Nexus, sincronizar documentos',
+    'Nexus, ¡sincronizá ahora!',
+    'Nexus, sincronizar drive',
+    'Nexus, respaldar documentos',
+    'Nexus, subir documentos'
+  ]) {
+    const prev = syncCalls.length;
+    const turn = await agent.nexusAgentTurn(phrase, { speak: false, localOnly: true });
+    assert.equal(turn.actions[0]?.name, 'sync_drive', `Falló reconocimiento para: ${phrase}`);
+    assert.equal(turn.actions[0]?.result?.ok, true, `Debe sincronizar para: ${phrase}`);
+    assert.equal(syncCalls.length, prev + 1);
+    assert.equal(syncCalls.at(-1).interactive, false);
+    assert.match(turn.answer, /2 subido\(s\), 1 recibido\(s\)/);
+  }
+
+  // 4) Sesión expirada devuelta por syncNow -> aviso claro sin abrir popup
+  driveSyncResult = { ok: false, needsAuth: true, sessionExpired: true };
+  const expTurn = await agent.nexusAgentTurn('Nexus, sincronizar drive', { speak: false, localOnly: true });
+  assert.equal(expTurn.actions[0]?.result?.ok, false);
+  assert.match(expTurn.answer, /sesión de Google Drive expiró/i);
+
+  // 5) Documentado en la interfaz visible
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('Nexus, sincronizar documentos'));
 });

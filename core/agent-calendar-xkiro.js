@@ -315,10 +315,13 @@
         health.xkiro = { ...(health.xkiro || {}), status: 'desactivado', message: 'Internet desactivado por el operador', checkedAt: new Date().toISOString() };
         renderXKiroSettings();
         renderInternetToggle();
+        ctx.renderDriveSyncUI?.().catch(() => {});
         if (!silent) toast('Internet y servicios externos desactivados. NEXUS sigue en modo local.');
         return { ok: true, enabled: false };
       }
       renderInternetToggle();
+      ctx.renderDriveSyncUI?.().catch(() => {});
+      if (navigator.onLine) ctx.handleConnectivityRestored?.().catch(() => {});
       if (!navigator.onLine) {
         setXKiroHealth('offline', { message: 'Internet habilitado en NEXUS-X, pero el dispositivo está sin conexión' });
         if (!silent) toast('Internet habilitado, pero el dispositivo está sin conexión. NEXUS sigue local.');
@@ -689,11 +692,12 @@
       if (hw) return hw;
       m = n.match(/^(?:buscar|busca|consulta|consultar)\s+(.+)$/);
       if (m) return { action: 'research', query: m[1].trim() };
+      if (/^(?:(?:sincroniza|sincronizar|respalda|respaldar|subi|subir|sube)\s+(?:(?:los\s+)?documentos?|ahora|(?:en\s+|con\s+)?(?:google\s+)?drive)|sincronizacion\s+(?:de\s+)?(?:documentos|drive))$/.test(n)) return { action: 'sync_drive' };
       if (/^(?:sincroniza|sincronizar|actualiza|actualizar)\s+(?:el\s+)?repositorio/.test(n)) return { action: 'sync_repository' };
       if (/^(?:exporta|exportar|descarga|descargar)\s+(?:el\s+)?inventario/.test(n)) return { action: 'export_inventory' };
       if (/^(?:exporta|exportar|descarga|descargar)\s+(?:el\s+)?(?:informe|reporte)/.test(n)) return { action: 'export_report' };
-      if (/\b(?:activa|activar|enciende|encender|prende|prender)\s+(?:internet|web)/.test(n)) return { action: 'toggle_web', enabled: true };
-      if (/(?:desactiva|desactivar|apaga|apagar)\s+(?:internet|web)/.test(n)) return { action: 'toggle_web', enabled: false };
+      if (/\b(?:desactiva|desactivar|apaga|apagar|desconecta|desconectar|corta|cortar)\s+(?:(?:el\s+)?modo\s+|el\s+|la\s+)?(?:internet|web)\b/.test(n) || /^(?:modo\s+)?(?:internet|web)\s+off$/.test(n)) return { action: 'toggle_web', enabled: false };
+      if (/\b(?:activa|activar|enciende|encender|encende|prende|prender|habilita|habilitar|conecta|conectar)\s+(?:(?:el\s+)?modo\s+|el\s+|la\s+)?(?:internet|web)\b/.test(n) || /^(?:modo\s+)?(?:internet|web)\s+on$/.test(n)) return { action: 'toggle_web', enabled: true };
       if (/^(?:estado|diagnostico|integridad)$/.test(n)) return { action: 'status' };
       if (/^(?:inicia|iniciar|empieza|enciende|prende|abrir|abre)\s+(?:la\s+)?(?:camara|scanner|escaner)$/.test(n)) return { action: 'start_camera' };
       if (/^(?:deten|detene|detener|apaga|apagar|cerrar|cerra|cierra|para|parar)\s+(?:la\s+)?(?:camara|scanner|escaner)$/.test(n)) return { action: 'stop_camera' };
@@ -791,11 +795,22 @@
         const d = result.data;
         return d ? `Foco ${d.id} ${d.on ? 'encendido' : 'apagado'} y confirmado por la ESP32.` : 'La ESP32 no confirmó el cambio del foco.';
       }
+      if (action.action === 'sync_drive') {
+        const d = result.data || {};
+        return `Sincronización con Google Drive completada: ${d.pushed || 0} subido(s), ${d.pulled || 0} recibido(s).`;
+      }
+      if (action.action === 'toggle_web') {
+        const unchanged = Boolean(result.data?.unchanged);
+        const enabled = Boolean(result.result);
+        return unchanged
+          ? (enabled ? 'Internet ya está activado.' : 'Internet ya está desactivado.')
+          : (enabled ? 'Internet activado.' : 'Internet desactivado.');
+      }
       if (action.action === 'sequence') return result.ok ? 'Listo. Ejecuté toda la secuencia.' : 'No pude completar toda la secuencia.';
       return result.ok ? 'Listo.' : 'No pude completar la orden.';
     }
 
-    const NEXUS_AGENT_ACTIONS = new Set(['open_view', 'search_inventory', 'open_item', 'search_documents', 'open_document', 'research', 'open_qr', 'start_camera', 'stop_camera', 'analyze_camera', 'open_lens', 'start_lens_camera', 'stop_lens_camera', 'analyze_lens_camera', 'identify_lens_code', 'get_lens_context', 'open_calendar', 'create_calendar_event', 'delete_calendar_event', 'sync_repository', 'export_inventory', 'export_report', 'toggle_web', 'status', 'diagnostics', 'clear_chat', 'start_voice', 'stop_voice', 'web_search', 'get_inventory', 'create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'get_documents', 'get_activity', 'get_state', 'read_hardware_sensor', 'set_hardware_led', 'sequence']);
+    const NEXUS_AGENT_ACTIONS = new Set(['open_view', 'search_inventory', 'open_item', 'search_documents', 'open_document', 'research', 'open_qr', 'start_camera', 'stop_camera', 'analyze_camera', 'open_lens', 'start_lens_camera', 'stop_lens_camera', 'analyze_lens_camera', 'identify_lens_code', 'get_lens_context', 'open_calendar', 'create_calendar_event', 'delete_calendar_event', 'sync_repository', 'sync_drive', 'export_inventory', 'export_report', 'toggle_web', 'status', 'diagnostics', 'clear_chat', 'start_voice', 'stop_voice', 'web_search', 'get_inventory', 'create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'get_documents', 'get_activity', 'get_state', 'read_hardware_sensor', 'set_hardware_led', 'sequence']);
     const NEXUS_AGENT_TOOL_DEFS = [
       { name: 'open_view', description: 'Abrir cualquier módulo de NEXUS-X.', parameters: { type: 'object', properties: { view: { type: 'string', enum: ['dashboard', 'inventory', 'research', 'ai', 'qr', 'lens', 'documents', 'reports', 'settings'] } }, required: ['view'] } },
       { name: 'search_inventory', description: 'Buscar sustancias, materiales, fórmulas, IDs o ubicaciones en el inventario local.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
@@ -817,6 +832,7 @@
       { name: 'create_calendar_event', description: 'Crear evento local.', parameters: { type: 'object', properties: { date: { type: 'string', description: 'YYYY-MM-DD' }, text: { type: 'string' } }, required: ['date', 'text'] } },
       { name: 'delete_calendar_event', description: 'Eliminar evento local por fecha y texto. Requiere confirm:true solo después de una confirmación explícita del usuario.', parameters: { type: 'object', properties: { date: { type: 'string' }, text: { type: 'string' }, confirm: { type: 'boolean' } }, required: ['date', 'text'] } },
       { name: 'sync_repository', description: 'Sincronizar repositorio configurado.', parameters: { type: 'object', properties: {}, required: [] } },
+      { name: 'sync_drive', description: 'Sincronizar documentos locales con Google Drive (appDataFolder) si Internet está activado y la cuenta conectada.', parameters: { type: 'object', properties: {}, required: [] } },
       { name: 'export_inventory', description: 'Exportar inventario CSV.', parameters: { type: 'object', properties: {}, required: [] } },
       { name: 'export_report', description: 'Exportar informe.', parameters: { type: 'object', properties: {}, required: [] } },
       { name: 'toggle_web', description: 'Activar o desactivar Internet/búsqueda web.', parameters: { type: 'object', properties: { enabled: { type: 'boolean' } }, required: ['enabled'] } },
@@ -841,7 +857,7 @@
       write: new Set(['create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'create_calendar_event', 'delete_calendar_event']),
       destructive: new Set(['delete_inventory_item', 'delete_calendar_event']),
       hardware: new Set(['start_camera', 'start_lens_camera', 'start_voice', 'read_hardware_sensor', 'set_hardware_led']),
-      external: new Set(['web_search', 'sync_repository']),
+      external: new Set(['web_search', 'sync_repository', 'sync_drive']),
       conditionalExternal: new Set(['analyze_camera', 'analyze_lens_camera'])
     };
 
@@ -1039,9 +1055,65 @@
       if (type === 'create_calendar_event') { const date = String(action.date || ''), text = String(action.text || '').trim(); if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !text) return agentActionResult(action, { ok: false, error: 'Fecha o texto inválidos' }, startedAt); const events = calendarEvents(); events.push({ date, text }); events.sort((a, b) => a.date.localeCompare(b.date)); saveCalendarEvents(events); renderCalendar(); saveActivity(`Evento agregado: ${text}`); if (speak) ctx.speakText('Evento agregado.'); return agentActionResult(action, { ok: true, result: { date, text } }, startedAt); }
       if (type === 'delete_calendar_event') { if (action.confirm !== true) return agentActionResult(action, { ok: false, error: 'Confirmación requerida para eliminar un evento.' }, startedAt); const date = String(action.date || ''), text = norm(action.text || ''), events = calendarEvents(), next = events.filter(e => !(e.date === date && norm(e.text) === text)); if (next.length === events.length) return agentActionResult(action, { ok: false, error: 'Evento no encontrado' }, startedAt); saveCalendarEvents(next); renderCalendar(); if (speak) ctx.speakText('Evento eliminado.'); return agentActionResult(action, { ok: true, result: { date, text: action.text } }, startedAt); }
       if (type === 'sync_repository') { const r = await ctx.syncRepository(); if (speak) ctx.speakText(r?.ok ? 'Sincronización completada.' : r?.indexed ? 'Sincronización parcial.' : 'No pude completar la sincronización.'); return agentActionResult(action, r || { ok: false, error: 'Sin resultado de sincronización' }, startedAt); }
+      if (type === 'sync_drive') {
+        if (!state.web) {
+          const msg = 'Internet está desactivado. Primero activá internet diciendo «Nexus, activar internet» o desde la barra superior.';
+          if (speak) ctx.speakText(msg);
+          return agentActionResult(action, { ok: false, error: msg }, startedAt);
+        }
+        const driveMeta = ctx.getSyncMeta?.();
+        if (!driveMeta?.connected) {
+          const msg = 'Google Drive no está conectado. Conectá tu cuenta primero desde la sección Documentos.';
+          if (speak) ctx.speakText(msg);
+          return agentActionResult(action, { ok: false, error: msg }, startedAt);
+        }
+        if (typeof ctx.syncNow !== 'function') {
+          return agentActionResult(action, { ok: false, error: 'Módulo de sincronización con Google Drive no disponible.' }, startedAt);
+        }
+        const r = await ctx.syncNow({ interactive: false, reason: 'voice' });
+        if (r?.needsAuth || r?.sessionExpired) {
+          const msg = 'Tu sesión de Google Drive expiró. Tocá «Reconectar sesión» en Documentos para renovar.';
+          if (speak) ctx.speakText(msg);
+          return agentActionResult(action, { ok: false, error: msg }, startedAt);
+        }
+        if (r?.offline) {
+          const msg = 'El dispositivo está sin conexión. Tus cambios siguen en cola para sincronizarse automáticamente.';
+          if (speak) ctx.speakText(msg);
+          return agentActionResult(action, { ok: false, error: msg }, startedAt);
+        }
+        if (!r?.ok) {
+          const msg = r?.error || 'No pude completar la sincronización con Google Drive.';
+          if (speak) ctx.speakText(msg);
+          return agentActionResult(action, { ok: false, error: msg }, startedAt);
+        }
+        const res = agentActionResult(action, { ok: true, data: r }, startedAt);
+        if (speak) ctx.speakText(fastAgentAnswer(action, res));
+        return res;
+      }
       if (type === 'export_inventory') { ctx.exportCsv(); if (speak) ctx.speakText('Inventario exportado.'); return agentActionResult(action, { ok: true }, startedAt); }
       if (type === 'export_report') { ctx.exportReport(); if (speak) ctx.speakText('Informe exportado.'); return agentActionResult(action, { ok: true }, startedAt); }
-      if (type === 'toggle_web') { await setInternetMode(Boolean(action.enabled), { source: 'agent', runLastQuery: false }); if (speak) ctx.speakText(state.web ? 'Internet activado.' : 'Internet desactivado.'); return agentActionResult(action, { ok: true, result: state.web }, startedAt); }
+      if (type === 'toggle_web') {
+        const next = Boolean(action.enabled);
+        const already = Boolean(state.web) === next;
+        if (!already) {
+          const btn = $('#webToggle');
+          if (btn && typeof btn.click === 'function' && typeof btn.onclick === 'function') {
+            btn.click();
+          } else {
+            await setInternetMode(next, { source: 'voice', runLastQuery: false });
+          }
+          if (typeof btn?.dispatchEvent === 'function' && typeof Event === 'function') {
+            try { btn.dispatchEvent(new Event('change')); } catch {}
+          }
+        } else {
+          renderInternetToggle();
+        }
+        const msg = already
+          ? (next ? 'Internet ya está activado.' : 'Internet ya está desactivado.')
+          : (next ? 'Internet activado.' : 'Internet desactivado.');
+        if (speak) ctx.speakText(msg);
+        return agentActionResult(action, { ok: true, result: state.web, data: { enabled: state.web, unchanged: already } }, startedAt);
+      }
       if (type === 'web_search') { if (!state.web) return agentActionResult(action, { ok: false, error: 'Internet desactivado' }, startedAt); return agentActionResult(action, { ok: true, data: await ctx.searchWebSources(q) }, startedAt); }
       if (type === 'clear_chat') { state.agentHistory = []; nexusLocalContext = { entityId: '', documentPath: '', at: 0 }; $('#aiChat').innerHTML = '<div class="msg bot">Conversación reiniciada.</div>'; if (speak) ctx.speakText('Conversación reiniciada.'); return agentActionResult(action, { ok: true }, startedAt); }
       if (type === 'start_voice') { const ok = await ctx.startVoiceRecognition(); if (speak) ctx.speakText(ok ? 'Vigilancia activada.' : 'No pude activar la vigilancia.'); return agentActionResult(action, { ok: Boolean(ok) }, startedAt); }
