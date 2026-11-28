@@ -27,7 +27,9 @@
     const DB_KEY = 'nexus_x_inventory_v1';
     const DOC_DB = 'NEXUS_X_INSTITUTIONAL_DOCUMENTS_V1_' + INSTALL_SCOPE;
     const DOC_STORE = 'documents';
-    const DOC_CACHE_VERSION = 3;
+    const OUTBOX_STORE = 'sync_outbox';
+    const DOC_CACHE_VERSION = 4;
+    const GOOGLE_DRIVE_CLIENT_ID = String(config?.googleDriveClientId || '').trim();
     const INVENTORY_RECOVERY_KEY = 'nexus_x_inventory_recovery_v1';
     const DOC_MAX_BYTES = 16 * 1024 * 1024;
     const WEB_TIMEOUT = 6500;
@@ -373,7 +375,9 @@
       DB_KEY,
       DOC_DB,
       DOC_STORE,
+      OUTBOX_STORE,
       DOC_CACHE_VERSION,
+      GOOGLE_DRIVE_CLIENT_ID,
       INVENTORY_RECOVERY_KEY,
       DOC_MAX_BYTES,
       WEB_TIMEOUT,

@@ -4,8 +4,8 @@
 
   function createDocumentsQrModule(ctx) {
     const {
-      DOM, $, $$, location, navigator, state, health,
-      DOC_DB, DOC_STORE, DOC_CACHE_VERSION, DOC_MAX_BYTES, DOC_MANIFEST_URL, DOC_FETCH_TIMEOUT, WEB_TIMEOUT,
+      DOM, $, $$, location, navigator, state, health, INSTALL_SCOPE,
+      DOC_DB, DOC_STORE, OUTBOX_STORE = 'sync_outbox', DOC_CACHE_VERSION, DOC_MAX_BYTES, DOC_MANIFEST_URL, DOC_FETCH_TIMEOUT, WEB_TIMEOUT,
       toast, showModal, hideModal, saveActivity, loadScript, fetchTimeout
     } = ctx;
 
@@ -26,6 +26,7 @@
         req.onupgradeneeded = () => {
           const db = req.result;
           if (!db.objectStoreNames.contains(DOC_STORE)) db.createObjectStore(DOC_STORE, { keyPath: 'path' });
+          if (!db.objectStoreNames.contains(OUTBOX_STORE)) db.createObjectStore(OUTBOX_STORE, { keyPath: 'docId' });
         };
         req.onsuccess = () => {
           clearTimeout(timer);
@@ -44,12 +45,26 @@
       });
     }
 
-    async function putDoc(doc, { createOnly = false } = {}) {
+    async function putDoc(doc, { createOnly = false, enqueueOutbox = false, outboxOp = 'UPSERT' } = {}) {
       const db = await openDocDB();
       try {
+        const useOutbox = Boolean(enqueueOutbox && db.objectStoreNames.contains(OUTBOX_STORE) && root.NexusSyncOutbox);
+        const stores = useOutbox ? [DOC_STORE, OUTBOX_STORE] : [DOC_STORE];
         await new Promise((res, rej) => {
-          const tx = db.transaction(DOC_STORE, 'readwrite');
+          const tx = db.transaction(stores, 'readwrite');
           tx.objectStore(DOC_STORE)[createOnly ? 'add' : 'put'](doc);
+          if (useOutbox) {
+            const entry = root.NexusSyncOutbox.createOutboxEntry({
+              docId: doc.docId || root.NexusSyncDrive?.docIdForPath?.(doc.path) || doc.path,
+              path: doc.path,
+              op: outboxOp,
+              scopeId: doc.scopeId || INSTALL_SCOPE || '',
+              version: doc.version || 1,
+              updatedAt: doc.updatedAt || doc.indexedAt || new Date().toISOString(),
+              deletedAt: doc.deletedAt || null
+            });
+            tx.objectStore(OUTBOX_STORE).put(entry);
+          }
           tx.oncomplete = () => res();
           tx.onerror = () => rej(tx.error || new Error('Error al guardar documento'));
           tx.onabort = () => rej(tx.error || new Error('Guardado de documento cancelado'));
@@ -405,38 +420,66 @@
 
     async function deleteDocument(path) {
       if (!path) return false;
-      await deleteDocFromDB(path);
+      const existing = await getDocByPath(path).catch(() => null) || state.docs.find(d => d.path === path) || null;
+      const now = new Date().toISOString();
+      if (existing && root.NexusSyncDrive?.normalizeSyncDocMeta) {
+        const tombstone = root.NexusSyncDrive.normalizeSyncDocMeta(
+          {
+            ...existing,
+            text: '',
+            chunks: [],
+            relations: [],
+            blob: null,
+            hasBlob: false,
+            size: 0
+          },
+          existing,
+          { scopeId: INSTALL_SCOPE || '', deleted: true, now }
+        );
+        await putDoc(tombstone, { createOnly: false, enqueueOutbox: true, outboxOp: 'DELETE' });
+      } else {
+        await deleteDocFromDB(path);
+      }
       state.docs = state.docs.filter(d => d.path !== path);
       removeDocTokens(path);
       renderDocuments();
       ctx.renderDashboard?.();
+      ctx.renderDriveSyncUI?.().catch(() => {});
+      ctx.scheduleBackgroundSync?.();
       try { state.dataChannel?.postMessage({ type: 'documents-changed' }); }
       catch (e) { health.errors.push({ domain: 'Document notification', message: e.message }); }
       return true;
     }
 
-    async function indexDocument({ name, path, text, type, size = 0, source = 'local', url = '', blob = null, mime = '', fingerprint = '', revision = '', createOnly = false }) {
+    async function indexDocument({ name, path, text, type, size = 0, source = 'local', url = '', blob = null, mime = '', fingerprint = '', revision = '', createOnly = false, enqueueOutbox = true }) {
       const clean = String(text || '').trim();
       const chunks = chunkText(clean);
       const relations = entityRelations(clean);
-      const doc = {
+      const docPath = path || name;
+      const existing = await getDocByPath(docPath).catch(() => null);
+      const now = new Date().toISOString();
+      const baseDoc = {
         name,
-        path: path || name,
+        path: docPath,
         type: type || docType(name),
         size: Number(size || 0),
         source,
         text: clean,
         chunks,
         relations,
-        indexedAt: new Date().toISOString(),
+        indexedAt: now,
         url,
         blob,
         mime: mime || blob?.type || '',
         fingerprint,
         revision
       };
+      const doc = root.NexusSyncDrive?.normalizeSyncDocMeta
+        ? root.NexusSyncDrive.normalizeSyncDocMeta(baseDoc, existing, { scopeId: INSTALL_SCOPE || '', deleted: false, now })
+        : { ...baseDoc, updatedAt: now, version: Math.max(1, Number(existing?.version || 0) + 1), deletedAt: null };
       checkDocumentCancellation();
-      await putDoc(doc, { createOnly });
+      const effectiveCreateOnly = Boolean(createOnly && !existing?.deletedAt);
+      await putDoc(doc, { createOnly: effectiveCreateOnly, enqueueOutbox, outboxOp: 'UPSERT' });
       const i = state.docs.findIndex(x => x.path === doc.path);
       const meta = toLightDocMeta({ ...doc, text: clean, chunks, relations });
       if (i >= 0) state.docs[i] = meta;
@@ -445,9 +488,46 @@
       state.docIndexReady = true;
       renderDocuments();
       ctx.renderDashboard?.();
+      if (enqueueOutbox) {
+        ctx.renderDriveSyncUI?.().catch(() => {});
+        ctx.scheduleBackgroundSync?.();
+      }
       try { state.dataChannel?.postMessage({ type: 'documents-changed' }); }
       catch (e) { health.errors.push({ domain: 'Document notification', message: e.message }); }
       return doc;
+    }
+
+    async function getAllDocsWithTombstones() {
+      const rows = await getCachedDocs();
+      return rows.filter(d => d && !String(d.path || '').startsWith('history:'));
+    }
+
+    async function applyRemoteDocument(remoteDoc, { enqueueOutbox = false } = {}) {
+      if (!remoteDoc || !remoteDoc.path) return null;
+      const normalized = {
+        ...remoteDoc,
+        scopeId: remoteDoc.scopeId || INSTALL_SCOPE || '',
+        docId: remoteDoc.docId || root.NexusSyncDrive?.docIdForPath?.(remoteDoc.path) || remoteDoc.path,
+        version: Math.max(1, Math.floor(Number(remoteDoc.version || 1))),
+        updatedAt: remoteDoc.updatedAt || remoteDoc.indexedAt || new Date().toISOString(),
+        deletedAt: remoteDoc.deletedAt || null
+      };
+      await putDoc(normalized, {
+        createOnly: false,
+        enqueueOutbox,
+        outboxOp: normalized.deletedAt ? 'DELETE' : 'UPSERT'
+      });
+      if (normalized.deletedAt) {
+        state.docs = state.docs.filter(d => d.path !== normalized.path);
+        removeDocTokens(normalized.path);
+      } else {
+        const meta = toLightDocMeta(normalized);
+        const i = state.docs.findIndex(x => x.path === meta.path);
+        if (i >= 0) state.docs[i] = meta;
+        else state.docs.push(meta);
+        indexDocTokens(meta);
+      }
+      return normalized;
     }
 
     function documentSummary(d) {
@@ -695,7 +775,7 @@
     async function loadCachedDocumentIndex() {
       try {
         state.docs = (await getCachedDocs())
-          .filter(d => DOCUMENT_TYPES.has(String(d.type || '').toUpperCase()) && !String(d.path || '').startsWith('history:'))
+          .filter(d => !d.deletedAt && DOCUMENT_TYPES.has(String(d.type || '').toUpperCase()) && !String(d.path || '').startsWith('history:'))
           .map(toLightDocMeta);
         rebuildDocTokenIndex(state.docs);
         state.docIndexReady = true;
@@ -1138,6 +1218,8 @@
       entityRelations,
       indexDocument,
       deleteDocument,
+      getAllDocsWithTombstones,
+      applyRemoteDocument,
       confirmAndDeleteDocument,
       computeStorageBreakdown,
       renderStorageBreakdown,

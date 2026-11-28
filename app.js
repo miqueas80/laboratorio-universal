@@ -147,6 +147,17 @@ Object.assign(ctx, inventoryMod);
 const docsQrMod = globalThis.NexusDocumentsQr.createDocumentsQrModule(ctx);
 Object.assign(ctx, docsQrMod);
 
+const syncOutboxMod = globalThis.NexusSyncOutbox?.createSyncOutboxModule(ctx) || null;
+ctx.syncOutbox = syncOutboxMod;
+
+const syncDriveMod = globalThis.NexusSyncDrive?.createDriveSyncModule(ctx) || {
+ initDriveSyncUI: () => {},
+ renderDriveSyncUI: async () => {},
+ scheduleBackgroundSync: () => {},
+ handleConnectivityRestored: async () => {}
+};
+Object.assign(ctx, syncDriveMod);
+
 const lensVoiceMod = globalThis.NexusLensVoice.createLensVoiceModule(ctx);
 Object.assign(ctx, lensVoiceMod);
 
@@ -213,7 +224,7 @@ async function collectDiagnostics() {
    else {
     const scope = new URL(registration?.scope || './', location.href);
     const name = 'nexus-x-shell:' + encodeURIComponent(scope.pathname) + ':' + APP_VERSION;
-    const required=['./','index.html','app.js','config.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','inventory.json','catalogo_maestro.json','documents-manifest.json','document-worker.js','jszip.min.js','xlsx.full.min.js','jsQR.js','pdf.mjs','pdf.worker.mjs','core/security-ids.js','core/inventory-domain.js','core/calendar-domain.js','core/institutional-context.js','core/inventory-catalog.js','core/documents-qr.js','core/lens-voice.js','core/hardware-panel.js','core/agent-calendar-xkiro.js','offline/assets.js','offline/core.js','offline/knowledge.js','offline/voice-language.js','hardware/bridge.js','hardware/monitor.js','hardware/monitor-ui.js','offline/vision-worker.js','offline/ocr-worker.js','offline/audio-worklet.js','mascot/nexus-mascot.js','mascot/nexus-boot.js','mascot/nexus-boot-fallback.js','mascot/nexus-mascot.svg','mascot/nexus-mascota-3d.webp'];
+    const required=['./','index.html','app.js','config.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','inventory.json','catalogo_maestro.json','documents-manifest.json','document-worker.js','jszip.min.js','xlsx.full.min.js','jsQR.js','pdf.mjs','pdf.worker.mjs','core/security-ids.js','core/inventory-domain.js','core/calendar-domain.js','core/institutional-context.js','core/inventory-catalog.js','core/documents-qr.js','core/sync-outbox.js','core/sync-drive.js','core/lens-voice.js','core/hardware-panel.js','core/agent-calendar-xkiro.js','offline/assets.js','offline/core.js','offline/knowledge.js','offline/voice-language.js','hardware/bridge.js','hardware/monitor.js','hardware/monitor-ui.js','offline/vision-worker.js','offline/ocr-worker.js','offline/audio-worklet.js','mascot/nexus-mascot.js','mascot/nexus-boot.js','mascot/nexus-boot-fallback.js','mascot/nexus-mascot.svg','mascot/nexus-mascota-3d.webp'];
     const exists = (await caches.keys()).includes(name);
     const missing = [];
     if (exists) {
@@ -355,8 +366,8 @@ function bind() {
  renderRepoLabel();
  updateNetworkStatus();
  ctx.renderInternetToggle();
- window.addEventListener('online', () => ctx.handleNetworkChange().catch(() => {}));
- window.addEventListener('offline', () => ctx.handleNetworkChange().catch(() => {}));
+ window.addEventListener('online', () => { ctx.handleNetworkChange().catch(() => {}); ctx.handleConnectivityRestored?.().catch(() => {}); });
+ window.addEventListener('offline', () => { ctx.handleNetworkChange().catch(() => {}); ctx.renderDriveSyncUI?.().catch(() => {}); });
  $('#commandBtn').onclick = ctx.openCommandPalette;
  window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ctx.openCommandPalette(); } });
  ctx.renderQueryHistory();
@@ -425,6 +436,7 @@ function bind() {
  ctx.lensSetContextActions(state.lensLastContext);
  ctx.initVoice();
  ctx.initHardwarePanel();
+ ctx.initDriveSyncUI();
  window.addEventListener('beforeunload', () => {
   ctx.stopQr();
   ctx.stopLensCamera();
