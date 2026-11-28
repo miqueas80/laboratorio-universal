@@ -636,7 +636,7 @@
       if (m) return { action: 'search_documents', query: m[1].trim() };
       m = n.match(/^(?:abrir|abre|abri|abrime|mostrar|muestra|mostrame|muéstrame)\s+(?:el\s+)?(?:archivo|documento|fichero)\s+(.+)$/);
       if (m) return { action: 'open_document', query: m[1].trim() };
-      m = n.match(/^(?:identifica|identificar|identificá|resolver|resolve|resolvé|buscar|busca|buscá)\s+(?:el\s+)?(?:codigo|código)\s+((?:nexus[- ]?x|nx)[- :#]*\d{1,4})$/);
+      m = n.match(/^(?:identifica|identificar|identificá|resolver|resolve|resolvé|buscar|busca|buscá)\s+(?:el\s+)?(?:codigo|código)\s+((?:nexus[- ]?x|nx)[- :#]*\d{1,6})$/);
       if (m) return { action: 'identify_lens_code', code: m[1].trim() };
       if (/^(?:abrir|abre|abri|abrime|mostrar|mostrame|muestra)\s+(?:el\s+)?(?:modulo\s+de\s+)?(?:nexus\s+)?(?:lens|vision|visión)$/.test(n)) return { action: 'open_lens' };
       if (/^(?:inicia|iniciar|iniciá|enciende|prende|activar|activa|abre|abrir)\s+(?:la\s+)?(?:camara|cámara)\s+(?:de\s+)?(?:nexus\s+)?(?:lens|vision|visión)$/.test(n)) return { action: 'start_lens_camera' };

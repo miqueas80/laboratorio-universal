@@ -35,7 +35,17 @@
     const CATALOG_URL = 'catalogo_maestro.json';
     const DOC_MANIFEST_URL = './documents-manifest.json';
     const DOC_FETCH_TIMEOUT = 30000;
-    const XKIRO_API = String(config?.xkiroGatewayUrl || '').trim().replace(/\/+$/, '');
+    const XKIRO_API = (() => {
+      const raw = String(config?.xkiroGatewayUrl || '').trim().replace(/\/+$/, '');
+      if (!raw) return '';
+      try {
+        const parsed = new URL(raw);
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return '';
+        return parsed.href.replace(/\/+$/, '');
+      } catch {
+        return '';
+      }
+    })();
     const XKIRO_GATEWAY_HOST = (() => {
       try { return new URL(XKIRO_API).hostname; }
       catch { return 'gateway-no-configurado'; }

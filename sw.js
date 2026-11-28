@@ -12,7 +12,7 @@ const CORE=['./','./index.html','./app.js','./config.js','./manifest.webmanifest
  './core/institutional-context.js','./core/inventory-catalog.js','./core/documents-qr.js','./core/lens-voice.js','./core/agent-calendar-xkiro.js',
  './offline/assets.js','./offline/core.js','./offline/knowledge.js',
  './offline/vision-worker.js','./offline/ocr-worker.js','./offline/audio-worklet.js',
- './mascot/nexus-mascot.js','./mascot/nexus-boot.js','./mascot/nexus-mascot.svg','./mascot/nexus-mascota-3d.webp'];
+ './mascot/nexus-mascot.js','./mascot/nexus-boot.js','./mascot/nexus-boot-fallback.js','./mascot/nexus-mascot.svg','./mascot/nexus-mascota-3d.webp'];
 const URLS=new Set(CORE.map(path=>new URL(path,SCOPE).href));
 // Large engines are explicitly prepared, independently of the atomic application shell.
 const MODEL_PREFIX='nexus-x-models:'+encodeURIComponent(SCOPE.pathname)+':';

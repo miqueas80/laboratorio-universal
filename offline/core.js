@@ -279,7 +279,7 @@
   const db=await referenceDB();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('references'),r=tx.objectStore('references').getAll();tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error);});}finally{db.close();}
  }
  async function saveReference({recordId,label,embedding}) {
-  if(!/^NEXUS-X-\d{4}$/.test(recordId)||!Array.isArray(embedding)||embedding.length!==512||!embedding.every(Number.isFinite))throw new Error('Referencia inválida');
+  if(!/^NEXUS-X-(?:\d{4}|[1-9]\d{4,5})$/.test(recordId)||!Array.isArray(embedding)||embedding.length!==512||!embedding.every(Number.isFinite))throw new Error('Referencia inválida');
   const db=await referenceDB();try{await new Promise((resolve,reject)=>{const tx=db.transaction('references','readwrite');tx.objectStore('references').put({id:recordId+':'+Date.now(),recordId,label:String(label).slice(0,200),embedding,model:'MobileCLIP-S0',createdAt:new Date().toISOString()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}
  }
  async function analyze(source,options={}) {
