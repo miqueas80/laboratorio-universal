@@ -829,8 +829,8 @@
           : '';
         card.innerHTML =
           '<div class="drive-card-head">' +
-            '<div><h3>Respaldo privado en Google Drive</h3>' +
-            '<p class="muted">Sincronizá tus documentos entre dispositivos usando tu espacio privado de aplicación (<code>appDataFolder</code>). El modo offline-first sigue intacto y nunca bloquea el arranque.</p></div>' +
+            '<div><h3>Sincronizar con Google Drive</h3>' +
+            '<p class="muted">Respalda tus <strong>documentos indexados y notas locales</strong> en la carpeta privada y oculta de la aplicación (<code>appDataFolder</code>) de tu propio Google Drive. No accede a otros archivos ni bloquea el modo offline.</p></div>' +
             '<span class="drive-state-chip disconnected">Sin conectar</span>' +
           '</div>' +
           pendingBanner +
@@ -847,11 +847,11 @@
         const expiredBanner = sessionExpired
           ? '<div class="drive-queue-pill" role="status"><span class="drive-dot pending"></span><span>Sesión expirada · Reconectar para reanudar la sincronización con Google Drive. Tus cambios locales están seguros.</span></div>'
           : '';
-        const primaryBtnLabel = syncing ? 'Sincronizando…' : sessionExpired ? 'Reconectar sesión' : 'Sincronizar ahora';
+        const primaryBtnLabel = syncing ? 'Sincronizando…' : sessionExpired ? 'Reconectar sesión' : 'Sincronizar con Google Drive';
         card.innerHTML =
           '<div class="drive-card-head">' +
-            '<div><h3>Google Drive · Espacio privado NEXUS-X</h3>' +
-            `<div class="drive-account-line"><strong>${escapeHtml(meta.accountEmail || 'Cuenta de Google')}</strong><span class="muted"> · Espacio aislado: <code>${escapeHtml(scopeLabel)}</code></span></div></div>` +
+            '<div><h3>Sincronizar con Google Drive · Espacio privado</h3>' +
+            `<div class="drive-account-line"><strong>${escapeHtml(meta.accountEmail || 'Cuenta de Google')}</strong><span class="muted"> · Documentos y notas en <code>appDataFolder</code> (${escapeHtml(scopeLabel)})</span></div></div>` +
             `<span class="drive-state-chip ${stateClass}">${stateLabel}</span>` +
           '</div>' +
           '<div class="drive-meta-grid section">' +
