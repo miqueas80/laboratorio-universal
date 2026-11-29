@@ -70,14 +70,77 @@
     const NOTES_KEY = 'nexus_x_notes_v1';
     let calCursor = new Date();
 
-    function localNotes() {
-      const rows = readJsonStorage(NOTES_KEY, []);
-      return Array.isArray(rows) ? rows.filter(x => x && typeof x.text === 'string' && x.text.trim()) : [];
+    function normalizeNoteRecord(raw, nowIso = new Date().toISOString()) {
+      if (!raw || typeof raw !== 'object') return null;
+      const texto = String(raw.texto ?? raw.text ?? '').trim();
+      const deleted = Boolean(raw.deleted);
+      if (!texto && !deleted) return null;
+      const createdAt = String(raw.createdAt || nowIso);
+      const updatedAt = String(raw.updatedAt || createdAt);
+      const id = String(raw.id || ('n_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6)));
+      return {
+        id,
+        texto,
+        text: texto,
+        time: String(raw.time || '').trim(),
+        createdAt,
+        updatedAt,
+        deleted
+      };
     }
+
+    function allLocalNotesWithTombstones() {
+      const rows = readJsonStorage(NOTES_KEY, []);
+      if (!Array.isArray(rows)) return [];
+      return rows.map(r => normalizeNoteRecord(r)).filter(Boolean);
+    }
+
+    function localNotes() {
+      return allLocalNotesWithTombstones().filter(n => !n.deleted);
+    }
+
     function saveLocalNotes(notes) {
-      const clean = (Array.isArray(notes) ? notes : []).slice(0, 200);
+      const clean = (Array.isArray(notes) ? notes : [])
+        .map(r => normalizeNoteRecord(r))
+        .filter(Boolean)
+        .slice(0, 300);
       writeStorage(NOTES_KEY, JSON.stringify(clean));
       return clean;
+    }
+
+    function deleteLocalNote(id) {
+      const targetId = String(id || '').trim();
+      if (!targetId) return false;
+      const all = allLocalNotesWithTombstones();
+      const idx = all.findIndex(n => n.id === targetId);
+      if (idx < 0) return false;
+      const nowIso = new Date().toISOString();
+      all[idx] = { ...all[idx], deleted: true, updatedAt: nowIso };
+      saveLocalNotes(all);
+      return true;
+    }
+
+    function mergeLocalNotes(incomingNotes) {
+      const localAll = allLocalNotesWithTombstones();
+      const incoming = (Array.isArray(incomingNotes) ? incomingNotes : [])
+        .map(r => normalizeNoteRecord(r))
+        .filter(Boolean);
+      const byId = new Map();
+      for (const n of localAll) byId.set(n.id, n);
+      for (const inc of incoming) {
+        const cur = byId.get(inc.id);
+        if (!cur) {
+          byId.set(inc.id, inc);
+          continue;
+        }
+        const curMs = Date.parse(cur.updatedAt || cur.createdAt || '') || 0;
+        const incMs = Date.parse(inc.updatedAt || inc.createdAt || '') || 0;
+        if (incMs > curMs || (incMs === curMs && inc.deleted && !cur.deleted)) {
+          byId.set(inc.id, inc);
+        }
+      }
+      const merged = [...byId.values()].sort((a, b) => (Date.parse(b.updatedAt || '') || 0) - (Date.parse(a.updatedAt || '') || 0));
+      return saveLocalNotes(merged);
     }
 
     function calendarEvents() { return filterValidCalendarEvents(readJsonStorage(CAL_KEY, [])); }
@@ -795,8 +858,16 @@
       if (type === 'create_note') {
         const text = String(action.text || '').trim();
         if (!text) return agentActionResult(action, { ok: false, error: 'Texto de nota vacío' }, startedAt);
-        const note = { id: 'n_' + Date.now().toString(36), text, time: String(action.time || '').trim(), createdAt: new Date().toISOString() };
-        const notes = localNotes();
+        const nowIso = new Date().toISOString();
+        const note = normalizeNoteRecord({
+          id: 'n_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          texto: text,
+          time: String(action.time || '').trim(),
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          deleted: false
+        }, nowIso);
+        const notes = allLocalNotesWithTombstones();
         notes.unshift(note);
         saveLocalNotes(notes);
         saveActivity(`Anotado: ${text}`);
@@ -1058,8 +1129,12 @@
     return {
       CAL_KEY,
       NOTES_KEY,
+      normalizeNoteRecord,
+      allLocalNotesWithTombstones,
       localNotes,
       saveLocalNotes,
+      deleteLocalNote,
+      mergeLocalNotes,
       parseVoiceReminderOrNote,
       renderInternetToggle,
       setInternetMode,

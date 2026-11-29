@@ -40,6 +40,44 @@
     return `doc_${scopeKeyShort(scopeId)}_${String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '_')}.json`;
   }
 
+  function notesFileName(scopeId) {
+    return `notes_${scopeKeyShort(scopeId)}.json`;
+  }
+
+  function mergeNotesState(localNotes = [], remoteNotes = []) {
+    const byId = new Map();
+    const ingest = list => {
+      for (const item of Array.isArray(list) ? list : []) {
+        if (!item || typeof item !== 'object' || !item.id) continue;
+        const texto = String(item.texto ?? item.text ?? '').trim();
+        const deleted = Boolean(item.deleted);
+        if (!texto && !deleted) continue;
+        const normalized = {
+          id: String(item.id),
+          texto,
+          text: texto,
+          time: String(item.time || '').trim(),
+          createdAt: String(item.createdAt || item.updatedAt || new Date().toISOString()),
+          updatedAt: String(item.updatedAt || item.createdAt || new Date().toISOString()),
+          deleted
+        };
+        const cur = byId.get(normalized.id);
+        if (!cur) {
+          byId.set(normalized.id, normalized);
+          continue;
+        }
+        const curMs = parseTimeMs(cur.updatedAt || cur.createdAt);
+        const nextMs = parseTimeMs(normalized.updatedAt || normalized.createdAt);
+        if (nextMs > curMs || (nextMs === curMs && normalized.deleted && !cur.deleted)) {
+          byId.set(normalized.id, normalized);
+        }
+      }
+    };
+    ingest(localNotes);
+    ingest(remoteNotes);
+    return [...byId.values()].sort((a, b) => parseTimeMs(b.updatedAt) - parseTimeMs(a.updatedAt));
+  }
+
   function parseTimeMs(iso) {
     const t = Date.parse(String(iso || ''));
     return Number.isFinite(t) ? t : 0;
@@ -646,8 +684,41 @@
 
         if (ackIds.length) await ctx.syncOutbox.acknowledge(ackIds);
 
-        // 5) Actualizar manifest.json si hubo cambios o primera sincronización
-        if (pushed > 0 || !manifestId) {
+        // 5) Sincronizar notas locales (nexus_x_notes_v1) en notes_<scope>.json dentro de appDataFolder
+        let notesSynced = 0;
+        if (typeof ctx.allLocalNotesWithTombstones === 'function' && typeof ctx.mergeLocalNotes === 'function') {
+          const localNotesList = ctx.allLocalNotesWithTombstones();
+          const nName = notesFileName(INSTALL_SCOPE);
+          let notesFileId = String(manifest.notesFileId || '');
+          let remoteNotesList = [];
+          if (!notesFileId) {
+            const foundNotes = await findAppDataFileByName(nName);
+            if (foundNotes?.id) notesFileId = foundNotes.id;
+          }
+          if (notesFileId) {
+            try {
+              const remoteNotesPayload = await downloadJsonFile(notesFileId);
+              if (Array.isArray(remoteNotesPayload?.notes)) remoteNotesList = remoteNotesPayload.notes;
+            } catch (err) {
+              if (err?.code === 'AUTH_EXPIRED') throw err;
+              notesFileId = '';
+            }
+          }
+          const mergedNotes = mergeNotesState(localNotesList, remoteNotesList);
+          if (mergedNotes.length > 0 || notesFileId) {
+            ctx.mergeLocalNotes(mergedNotes);
+            const savedNotes = await uploadJsonFile({
+              fileId: notesFileId,
+              name: nName,
+              payload: { schemaVersion: 1, scopeId: INSTALL_SCOPE, updatedAt: new Date().toISOString(), notes: mergedNotes }
+            });
+            manifest.notesFileId = savedNotes.id;
+            notesSynced = mergedNotes.filter(n => !n.deleted).length;
+          }
+        }
+
+        // 6) Actualizar manifest.json si hubo cambios o primera sincronización
+        if (pushed > 0 || notesSynced > 0 || !manifestId) {
           manifest.updatedAt = new Date().toISOString();
           const savedManifest = await uploadJsonFile({
             fileId: manifestId,
@@ -671,7 +742,7 @@
         if (reason === 'manual' || reason === 'connect') {
           saveActivity(`Google Drive sincronizado: ${pushed} subido(s), ${pulled} recibido(s)${conflicts ? `, ${conflicts} copia(s) de conflicto` : ''}`);
         }
-        return { ok: true, pushed, deletedRemote, pulled, conflicts, backedUpCount: activeBackedUp };
+        return { ok: true, pushed, deletedRemote, pulled, conflicts, notesSynced, backedUpCount: activeBackedUp };
       } catch (e) {
         if (e?.code === 'AUTH_EXPIRED') {
           markSessionExpired();
@@ -739,18 +810,54 @@
     async function downloadLocalBackupJson() {
       const allDocs = await ctx.getAllDocsWithTombstones();
       const activeDocs = allDocs.filter(d => !d.deletedAt).map(serializeDocForDrive);
+      const allNotes = typeof ctx.allLocalNotesWithTombstones === 'function'
+        ? ctx.allLocalNotesWithTombstones()
+        : [];
       const bundle = {
-        format: 'nexus-x-local-backup-v1',
+        format: 'nexus-x-local-backup-v2',
         exportedAt: new Date().toISOString(),
         scopeId: INSTALL_SCOPE,
         documentCount: activeDocs.length,
-        documents: activeDocs
+        noteCount: allNotes.filter(n => !n.deleted).length,
+        documents: activeDocs,
+        notes: allNotes
       };
       const stamp = new Date().toISOString().slice(0, 10);
-      download(`nexus-x-respaldo-documentos-${stamp}.json`, JSON.stringify(bundle, null, 2), 'application/json');
-      saveActivity(`Copia local exportada (${activeDocs.length} documentos)`);
-      toast(`Copia local descargada (${activeDocs.length} documento(s)).`);
+      download(`nexus-x-respaldo-${stamp}.json`, JSON.stringify(bundle, null, 2), 'application/json');
+      saveActivity(`Copia local exportada (${activeDocs.length} documentos, ${bundle.noteCount} notas)`);
+      toast(`Copia local descargada (${activeDocs.length} doc(s), ${bundle.noteCount} nota(s)).`);
       return bundle;
+    }
+
+    async function importLocalBackupJson(rawOrObj) {
+      const data = typeof rawOrObj === 'string' ? JSON.parse(rawOrObj) : rawOrObj;
+      if (!data || typeof data !== 'object' || !String(data.format || '').startsWith('nexus-x-local-backup-')) {
+        throw new Error('Archivo de respaldo NEXUS-X inválido.');
+      }
+      let mergedNotesCount = 0;
+      if (Array.isArray(data.notes) && typeof ctx.mergeLocalNotes === 'function') {
+        const merged = ctx.mergeLocalNotes(data.notes);
+        mergedNotesCount = merged.filter(n => !n.deleted).length;
+      }
+      let mergedDocsCount = 0;
+      if (Array.isArray(data.documents) && typeof ctx.getAllDocsWithTombstones === 'function' && typeof ctx.applyRemoteDocument === 'function') {
+        const localAll = await ctx.getAllDocsWithTombstones();
+        const localById = new Map(localAll.map(d => [d.docId || docIdForPath(d.path), d]));
+        for (const inc of data.documents) {
+          if (!inc || !inc.path) continue;
+          const id = inc.docId || docIdForPath(inc.path);
+          const merged = mergeDocumentState(localById.get(id) || null, { ...inc, scopeId: INSTALL_SCOPE });
+          if (merged.conflictCopy) await ctx.applyRemoteDocument(merged.conflictCopy, { enqueueOutbox: true });
+          if (merged.winner === 'remote' && merged.doc) {
+            await ctx.applyRemoteDocument(merged.doc, { enqueueOutbox: true });
+            mergedDocsCount++;
+          }
+        }
+        if (mergedDocsCount > 0) await ctx.loadCachedDocumentIndex?.();
+      }
+      saveActivity(`Copia local fusionada: ${mergedDocsCount} documento(s), ${mergedNotesCount} nota(s) activas`);
+      toast(`Respaldo fusionado: ${mergedDocsCount} doc(s) nuevos/actualizados y ${mergedNotesCount} nota(s) activas.`);
+      return { ok: true, mergedDocs: mergedDocsCount, activeNotes: mergedNotesCount };
     }
 
     function scheduleBackgroundSync(delayMs = 1500) {
@@ -838,6 +945,7 @@
           '<div class="drive-actions section">' +
             `<button class="btn primary" id="driveConnectBtn" type="button"${syncing ? ' disabled' : ''}>Conectar con Google Drive</button>` +
             '<button class="btn drive-subtle-btn" id="driveBackupLocalBtn" type="button">Descargar copia local (.json)</button>' +
+            '<label class="btn drive-subtle-btn" style="cursor:pointer">Importar copia (.json)<input id="driveImportLocalInput" type="file" accept=".json,application/json" hidden></label>' +
           '</div>' +
           configHint;
       } else {
@@ -865,6 +973,7 @@
             `<button class="btn primary" id="driveSyncNowBtn" type="button"${syncing || !online ? ' disabled' : ''}>${primaryBtnLabel}</button>` +
             '<div class="drive-secondary-actions">' +
               '<button class="btn drive-subtle-btn" id="driveBackupLocalBtn" type="button">Descargar copia local (.json)</button>' +
+            '<label class="btn drive-subtle-btn" style="cursor:pointer">Importar copia (.json)<input id="driveImportLocalInput" type="file" accept=".json,application/json" hidden></label>' +
               '<button class="btn drive-subtle-btn danger" id="driveDisconnectBtn" type="button">Desconectar cuenta</button>' +
             '</div>' +
           '</div>';
@@ -885,6 +994,21 @@
       };
       const backupBtn = $('#driveBackupLocalBtn');
       if (backupBtn) backupBtn.onclick = () => downloadLocalBackupJson().catch(e => toast('No se pudo exportar: ' + e.message));
+      const importInput = $('#driveImportLocalInput');
+      if (importInput) {
+        importInput.onchange = async e => {
+          const file = e.target?.files?.[0];
+          if (!file) return;
+          try {
+            const text = await file.text();
+            await importLocalBackupJson(text);
+          } catch (err) {
+            toast('No se pudo importar: ' + (err?.message || err));
+          } finally {
+            e.target.value = '';
+          }
+        };
+      }
     }
 
     function initDriveSyncUI() {
@@ -904,6 +1028,7 @@
       disconnectDrive,
       syncNow,
       downloadLocalBackupJson,
+      importLocalBackupJson,
       scheduleBackgroundSync,
       handleConnectivityRestored,
       renderDriveSyncUI,
@@ -925,6 +1050,8 @@
     docIdForPath,
     manifestFileName,
     driveDocFileName,
+    notesFileName,
+    mergeNotesState,
     normalizeSyncDocMeta,
     buildConflictCopy,
     mergeDocumentState,
