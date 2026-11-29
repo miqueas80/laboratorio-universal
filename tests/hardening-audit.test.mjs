@@ -750,8 +750,8 @@ test('9) Hash SHA-256 de recursos CORE exige subir VERSION en sw.js cuando cambi
    *    node -e "const fs=require('fs'),c=require('crypto'),sw=fs.readFileSync('sw.js','utf8'),core=[...sw.match(/const CORE=\\[([\\s\\S]*?)\\];/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).filter(p=>p!=='./');const h=c.createHash('sha256');for(const r of core){h.update(r+'\\n');h.update(fs.readFileSync(r.replace(/^\\.\\//,'')));}console.log(h.digest('hex'));"
    * 3. Actualizar EXPECTED_SW_VERSION y EXPECTED_CORE_SHA256 abajo.
    */
-  const EXPECTED_SW_VERSION = '2026.11.29-hardening-v4';
-  const EXPECTED_CORE_SHA256 = '87c7bb3c64c2b3f4250bbeaf82bba4c0e251b686309c69c34366fcfa22c36945';
+  const EXPECTED_SW_VERSION = '2026.11.29-hardening-v5';
+  const EXPECTED_CORE_SHA256 = 'ff27490e6af8d0daf7d17e21d0e6e5b4965319b7a60b6a4e8af4f10d62e0b5b8';
 
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const swMatch = swSrc.match(/const\s+VERSION\s*=\s*'([^']+)'/);
@@ -790,4 +790,26 @@ test('10) Honestidad de privacidad en Ajustes y privacidad.html sobre almacenami
   assert.doesNotMatch(indexHtml, /cloudflare/i, 'index.html no debe referenciar un Gateway de Cloudflare inexistente');
   assert.match(settingsSection, /localStorage/i, 'Ajustes debe transparentar que la clave de OpenRouter se guarda en localStorage');
   assert.match(privacyHtml, /openrouter_api_key/i, 'privacidad.html debe documentar la clave de OpenRouter y su borrado al desconectar');
+});
+
+test('11) CSP style-src sin unsafe-inline: estilos extraídos a styles.css y mascot/nexus-mascot.css sin atributos style inline', () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const cspMatch = indexHtml.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+  assert.ok(cspMatch, 'index.html debe declarar CSP');
+  assert.ok(!/style-src[^;]*'unsafe-inline'/.test(cspMatch[1]), 'style-src no debe contener unsafe-inline');
+  assert.ok(indexHtml.includes('<link rel="stylesheet" href="styles.css">'), 'index.html debe enlazar styles.css');
+  assert.equal(fs.existsSync(path.join(ROOT, 'styles.css')), true, 'styles.css debe existir en disco');
+  assert.equal(fs.existsSync(path.join(ROOT, 'mascot/nexus-mascot.css')), true, 'mascot/nexus-mascot.css debe existir en disco');
+  assert.doesNotMatch(indexHtml, /<style[\s>]/i, 'index.html no debe contener bloques <style> inline');
+  assert.doesNotMatch(indexHtml, /\sstyle\s*=/i, 'index.html no debe contener atributos style="..."');
+
+  const jsFiles = [
+    'app.js',
+    'mascot/nexus-mascot.js',
+    ...fs.readdirSync(path.join(ROOT, 'core')).filter(f => f.endsWith('.js')).map(f => 'core/' + f)
+  ];
+  for (const rel of jsFiles) {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.doesNotMatch(src, /\bstyle\s*=\s*["']/, `${rel} no debe generar atributos style="..." en HTML`);
+  }
 });

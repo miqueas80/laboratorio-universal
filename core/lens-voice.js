@@ -726,10 +726,10 @@
         : '';
       const visualScore = result.evidences.some(e => e.metadata?.scoreKind === 'cosine-similarity') && result.status === 'hypothesis';
       const usedLocalFallback = result.evidences.some(e => e.type === 'provider-status' && ['unavailable', 'not-configured', 'offline-fallback'].includes(e.value));
-      const richDesc = visual?.description ? `<p style="margin:8px 0 4px;font-size:13px">${escapeHtml(visual.description)}</p>` : '';
-      const richDetails = visual?.details ? `<div class="muted" style="font-size:12px;margin-bottom:6px">${escapeHtml(visual.details)}</div>` : '';
+      const richDesc = visual?.description ? `<p class="lens-desc">${escapeHtml(visual.description)}</p>` : '';
+      const richDetails = visual?.details ? `<div class="muted lens-details">${escapeHtml(visual.details)}</div>` : '';
       const tagsHtml = Array.isArray(visual?.tags) && visual.tags.length
-        ? `<div class="lens-meta" style="margin-top:6px">${visual.tags.slice(0, 6).map(t => `<span class="badge">${escapeHtml(t)}</span>`).join('')}</div>`
+        ? `<div class="lens-meta mt-6">${visual.tags.slice(0, 6).map(t => `<span class="badge">${escapeHtml(t)}</span>`).join('')}</div>`
         : '';
       const warningsHtml = Array.isArray(visual?.safetyWarnings) && visual.safetyWarnings.length
         ? `<div class="notice warn section">${visual.safetyWarnings.map(w => escapeHtml(w)).join(' · ')}</div>`

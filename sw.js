@@ -1,11 +1,11 @@
 'use strict';
 // Incrementar VERSION junto con APP_VERSION cuando cambie cualquier recurso CORE.
-const VERSION='2026.11.29-hardening-v4';
+const VERSION='2026.11.29-hardening-v5';
 importScripts('./offline/assets.js');
 const SCOPE=new URL(self.registration.scope);
 const PREFIX='nexus-x-shell:'+encodeURIComponent(SCOPE.pathname)+':';
 const CACHE=PREFIX+VERSION;
-const CORE=['./','./index.html','./privacidad.html','./app.js','./config.js','./manifest.webmanifest','./icon.svg',
+const CORE=['./','./index.html','./styles.css','./privacidad.html','./app.js','./config.js','./manifest.webmanifest','./icon.svg',
  './icon-192.png','./icon-512.png','./inventory.json','./catalogo_maestro.json','./documents-manifest.json','./document-worker.js',
  './jszip.min.js','./xlsx.full.min.js','./jsQR.js',
  './pdf.mjs','./pdf.worker.mjs','./core/security-ids.js','./core/inventory-domain.js','./core/calendar-domain.js',
@@ -13,7 +13,7 @@ const CORE=['./','./index.html','./privacidad.html','./app.js','./config.js','./
  './offline/assets.js','./offline/core.js','./offline/knowledge.js','./offline/voice-language.js',
  './hardware/bridge.js','./hardware/monitor.js','./hardware/monitor-ui.js',
  './offline/vision-worker.js','./offline/ocr-worker.js','./offline/audio-worklet.js',
- './mascot/nexus-mascot.js','./mascot/nexus-boot.js','./mascot/nexus-boot-fallback.js','./mascot/nexus-mascot.svg','./mascot/nexus-mascota-3d.webp'];
+ './mascot/nexus-mascot.js','./mascot/nexus-mascot.css','./mascot/nexus-boot.js','./mascot/nexus-boot-fallback.js','./mascot/nexus-mascot.svg','./mascot/nexus-mascota-3d.webp'];
 const URLS=new Set(CORE.map(path=>new URL(path,SCOPE).href));
 // Large engines are explicitly prepared, independently of the atomic application shell.
 const MODEL_PREFIX='nexus-x-models:'+encodeURIComponent(SCOPE.pathname)+':';

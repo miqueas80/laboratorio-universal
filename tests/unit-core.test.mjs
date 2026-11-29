@@ -637,7 +637,7 @@ describe('Seguridad HTML/URL/CSV y respaldos de inventario (módulos core/)', ()
     for (const directive of [
       "default-src 'self'",
       "script-src 'self' 'wasm-unsafe-eval'",
-      "style-src 'self' 'unsafe-inline'",
+      "style-src 'self' https://accounts.google.com/gsi/style",
       "img-src 'self' data: blob:",
       "connect-src 'self' blob: data: https://openrouter.ai",
       "worker-src 'self' blob:",
@@ -649,6 +649,7 @@ describe('Seguridad HTML/URL/CSV y respaldos de inventario (módulos core/)', ()
     }
     assert.ok(!/connect-src[^;]*\shttps:\s/.test(csp), 'connect-src no debe permitir comodín https: abierto');
     assert.ok(!/script-src[^;]*'unsafe-inline'/.test(csp), 'script-src no debe permitir unsafe-inline');
+    assert.ok(!/style-src[^;]*'unsafe-inline'/.test(csp), 'style-src no debe permitir unsafe-inline');
     assert.ok(!/script-src[^;]*'unsafe-eval'/.test(csp), 'script-src no debe permitir unsafe-eval');
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, 'index.html no debe contener scripts inline');
   });

@@ -945,7 +945,7 @@
           '<div class="drive-actions section">' +
             `<button class="btn primary" id="driveConnectBtn" type="button"${syncing ? ' disabled' : ''}>Conectar con Google Drive</button>` +
             '<button class="btn drive-subtle-btn" id="driveBackupLocalBtn" type="button">Descargar copia local (.json)</button>' +
-            '<label class="btn drive-subtle-btn" style="cursor:pointer">Importar copia (.json)<input id="driveImportLocalInput" type="file" accept=".json,application/json" hidden></label>' +
+            '<label class="btn drive-subtle-btn cursor-pointer">Importar copia (.json)<input id="driveImportLocalInput" type="file" accept=".json,application/json" hidden></label>' +
           '</div>' +
           configHint;
       } else {
@@ -973,7 +973,7 @@
             `<button class="btn primary" id="driveSyncNowBtn" type="button"${syncing || !online ? ' disabled' : ''}>${primaryBtnLabel}</button>` +
             '<div class="drive-secondary-actions">' +
               '<button class="btn drive-subtle-btn" id="driveBackupLocalBtn" type="button">Descargar copia local (.json)</button>' +
-            '<label class="btn drive-subtle-btn" style="cursor:pointer">Importar copia (.json)<input id="driveImportLocalInput" type="file" accept=".json,application/json" hidden></label>' +
+            '<label class="btn drive-subtle-btn cursor-pointer">Importar copia (.json)<input id="driveImportLocalInput" type="file" accept=".json,application/json" hidden></label>' +
               '<button class="btn drive-subtle-btn danger" id="driveDisconnectBtn" type="button">Desconectar cuenta</button>' +
             '</div>' +
           '</div>';

@@ -5,7 +5,7 @@ if (!DOM || typeof DOM.querySelector !== 'function') throw new Error('NEXUS-X re
 
 const INSTALL_SCOPE = encodeURIComponent(new URL('./', location.href).pathname);
 const STORE_PREFIX = 'nexus-x-institutional:' + INSTALL_SCOPE + ':';
-const APP_VERSION = '2026.11.29-hardening-v4';
+const APP_VERSION = '2026.11.29-hardening-v5';
 
 const { canonicalId, validId, qrExtractId, normalizeLensNexusCode } = globalThis.NexusSecurityIds || (() => { throw new Error('Falta core/security-ids.js'); })();
 const { validateInventory, normalizeRecord, commitInventorySnapshot, restoreInventorySnapshot } = globalThis.NexusInventoryDomain || (() => { throw new Error('Falta core/inventory-domain.js'); })();
@@ -237,7 +237,7 @@ async function collectDiagnostics() {
    else {
     const scope = new URL(registration?.scope || './', location.href);
     const name = 'nexus-x-shell:' + encodeURIComponent(scope.pathname) + ':' + APP_VERSION;
-    const required=['./','index.html','privacidad.html','app.js','config.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','inventory.json','catalogo_maestro.json','documents-manifest.json','document-worker.js','jszip.min.js','xlsx.full.min.js','jsQR.js','pdf.mjs','pdf.worker.mjs','core/security-ids.js','core/inventory-domain.js','core/calendar-domain.js','core/institutional-context.js','core/inventory-catalog.js','core/documents-qr.js','core/sync-outbox.js','core/sync-drive.js','core/ai-openrouter.js','core/experiments-teacher.js','core/lens-voice.js','core/hardware-panel.js','core/agent-calendar.js','offline/assets.js','offline/core.js','offline/knowledge.js','offline/voice-language.js','hardware/bridge.js','hardware/monitor.js','hardware/monitor-ui.js','offline/vision-worker.js','offline/ocr-worker.js','offline/audio-worklet.js','mascot/nexus-mascot.js','mascot/nexus-boot.js','mascot/nexus-boot-fallback.js','mascot/nexus-mascot.svg','mascot/nexus-mascota-3d.webp'];
+    const required=['./','index.html','styles.css','privacidad.html','app.js','config.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','inventory.json','catalogo_maestro.json','documents-manifest.json','document-worker.js','jszip.min.js','xlsx.full.min.js','jsQR.js','pdf.mjs','pdf.worker.mjs','core/security-ids.js','core/inventory-domain.js','core/calendar-domain.js','core/institutional-context.js','core/inventory-catalog.js','core/documents-qr.js','core/sync-outbox.js','core/sync-drive.js','core/ai-openrouter.js','core/experiments-teacher.js','core/lens-voice.js','core/hardware-panel.js','core/agent-calendar.js','offline/assets.js','offline/core.js','offline/knowledge.js','offline/voice-language.js','hardware/bridge.js','hardware/monitor.js','hardware/monitor-ui.js','offline/vision-worker.js','offline/ocr-worker.js','offline/audio-worklet.js','mascot/nexus-mascot.js','mascot/nexus-mascot.css','mascot/nexus-boot.js','mascot/nexus-boot-fallback.js','mascot/nexus-mascot.svg','mascot/nexus-mascota-3d.webp'];
     const exists = (await caches.keys()).includes(name);
     const missing = [];
     if (exists) {

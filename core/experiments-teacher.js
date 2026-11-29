@@ -235,7 +235,7 @@
         : '<span class="badge warn">Modo sin conexión · Inventario local</span>';
       const invBadge = `<span class="badge">${proposal.matchedInventory.length} material(es) coincidentes en inventario</span>`;
       box.innerHTML =
-        `<div class="toolbar" style="margin-bottom:10px">${badge}${invBadge}</div>` +
+        `<div class="toolbar mb-10">${badge}${invBadge}</div>` +
         `<pre class="doc-text">${escapeHtml(proposal.text)}</pre>`;
       if (actionsBar) actionsBar.hidden = false;
     }
