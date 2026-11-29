@@ -118,7 +118,7 @@
 
   function createExperimentsTeacherModule(ctx = {}) {
     const { $, state, navigator, toast, saveActivity, download } = ctx;
-    const escapeHtml = root.NexusSecurityIds?.escapeHtml || (s => String(s ?? ''));
+    const { escapeHtml } = root.NexusSecurityIds;
 
     let lastProposal = null;
     let busy = false;

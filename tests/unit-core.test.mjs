@@ -639,7 +639,7 @@ describe('Seguridad HTML/URL/CSV y respaldos de inventario (módulos core/)', ()
       "script-src 'self' 'wasm-unsafe-eval'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
-      "connect-src 'self' https: blob: data:",
+      "connect-src 'self' blob: data: https://openrouter.ai",
       "worker-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'self'",
@@ -647,6 +647,7 @@ describe('Seguridad HTML/URL/CSV y respaldos de inventario (módulos core/)', ()
     ]) {
       assert.ok(csp.includes(directive), `Falta directiva CSP: ${directive}`);
     }
+    assert.ok(!/connect-src[^;]*\shttps:\s/.test(csp), 'connect-src no debe permitir comodín https: abierto');
     assert.ok(!/script-src[^;]*'unsafe-inline'/.test(csp), 'script-src no debe permitir unsafe-inline');
     assert.ok(!/script-src[^;]*'unsafe-eval'/.test(csp), 'script-src no debe permitir unsafe-eval');
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, 'index.html no debe contener scripts inline');

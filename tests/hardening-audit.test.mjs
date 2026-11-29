@@ -246,21 +246,182 @@ test('3) nexus_x_notes_v1: exportación JSON, importación con fusión por updat
   assert.equal(ctxB.localNotes().length, 0);
 });
 
-test('4) Escape/sanitización XSS en salidas de IA, OCR/Lens, actividad y documentos', () => {
-  const env = loadEnv(['core/security-ids.js']);
-  const { escapeHtml } = env.NexusSecurityIds;
+function assertNoExecutableNodes(html, label) {
+  const s = String(html || '');
+  // Parse real HTML tags (ignoring escaped &lt;...&gt;) and their real attribute name/value pairs
+  const tags = [...s.matchAll(/<([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>/g)];
+  for (const [, rawTag, rawAttrs] of tags) {
+    const tag = rawTag.toLowerCase();
+    assert.ok(!['script', 'svg', 'img', 'iframe', 'object', 'embed'].includes(tag), `${label}: creó nodo peligroso <${tag}>`);
+    const attrs = [...rawAttrs.matchAll(/\s([a-zA-Z0-9:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)];
+    for (const [, rawName, dq, sq, bare] of attrs) {
+      const attrName = rawName.toLowerCase();
+      const attrVal = (dq ?? sq ?? bare ?? '').trim();
+      assert.ok(!/^on[a-z]+$/.test(attrName), `${label}: creó atributo de evento inline ${attrName} en <${tag}>`);
+      if (attrName === 'href' || attrName === 'src') {
+        assert.ok(!attrVal.toLowerCase().startsWith('javascript:'), `${label}: creó ${attrName} javascript: (${attrVal})`);
+      }
+    }
+  }
+}
+
+test('4) Comportamiento XSS en DOM: sustancia, nota, IA, archivo, web y OCR/QR no crean nodos ejecutables', async () => {
   const payloads = [
     '<img src=x onerror=alert(1)>',
     '<script>alert("xss")</script>',
-    '" onclick="alert(1)" data-x=\''
+    '"><svg onload=alert(1)>',
+    'javascript:alert(1)'
   ];
-  for (const p of payloads) {
-    const out = escapeHtml(p);
-    assert.ok(!out.includes('<script'), 'No debe contener <script sin escapar');
-    assert.ok(!out.includes('<img'), 'No debe contener <img sin escapar');
-    assert.ok(!out.includes('"'), 'No debe contener comillas dobles sin escapar en atributos');
-    assert.ok(!out.includes("'"), 'No debe contener comillas simples sin escapar en atributos');
-  }
+  const combined = payloads.join(' ');
+
+  const env = loadEnv([
+    'core/security-ids.js',
+    'core/inventory-domain.js',
+    'core/calendar-domain.js',
+    'core/inventory-catalog.js',
+    'core/documents-qr.js',
+    'core/agent-calendar.js',
+    'core/lens-voice.js'
+  ]);
+
+  const nodes = new Map();
+  const makeNode = () => ({
+    innerHTML: '',
+    textContent: '',
+    value: '',
+    hidden: false,
+    dataset: {},
+    style: {},
+    classList: { add() {}, remove() {}, toggle() {} },
+    setAttribute() {},
+    addEventListener() {},
+    focus() {},
+    prepend() {},
+    insertAdjacentHTML(_pos, chunk) { this.innerHTML += chunk; }
+  });
+  const $ = sel => {
+    if (!nodes.has(sel)) nodes.set(sel, makeNode());
+    return nodes.get(sel);
+  };
+
+  const state = {
+    view: 'inventory',
+    web: true,
+    inventory: [{
+      id: 'NEXUS-X-0001',
+      originalNumber: combined,
+      name: combined,
+      formula: combined,
+      physicalState: combined,
+      presentation: combined,
+      location: combined,
+      expiry: '',
+      notes: combined
+    }],
+    catalog: [],
+    docs: [{
+      name: combined + '.pdf',
+      path: '/docs/' + combined,
+      type: 'PDF',
+      source: combined,
+      chunks: [combined],
+      relations: [{ entityId: 'NEXUS-X-0001', entityName: combined }]
+    }],
+    activity: [{ text: combined, at: combined }],
+    favorites: new Set(),
+    agentHistory: [],
+    agentAudit: [],
+    docIndexReady: true
+  };
+
+  const ctx = {
+    DOM: { querySelector: $, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {}, createElement: makeNode },
+    $,
+    $$: () => [],
+    location: env.location,
+    navigator: { onLine: true },
+    state,
+    health: { documents: 'disponible', errors: [] },
+    CATALOG_URL: './catalogo_maestro.json',
+    INVENTORY_RECOVERY_KEY: 'rec',
+    WEB_TIMEOUT: 2000,
+    INSTALL_SCOPE: '%2Ftest%2F',
+    externalRequests: new Set(),
+    readStorage: () => null,
+    writeStorage() {},
+    readJsonStorage: (_k, d) => d,
+    toast() {},
+    showModal() {},
+    hideModal() {},
+    saveActivity() {},
+    download() {},
+    fetchTimeout: async () => new Response(JSON.stringify({ AbstractText: combined, Heading: combined, AbstractURL: 'javascript:alert(1)' }), { status: 200 }),
+    setView(v) { state.view = v; },
+    updateNetworkStatus() {},
+    speakText() {},
+    documentSearch: () => [],
+    crossRelations: () => [],
+    openDocumentViewer: async () => {},
+    runIntegrity: () => ({ ok: true, recordCount: 1, uniqueIds: 1 }),
+    askOpenRouter: async () => ({ ok: true, model: combined, answer: combined })
+  };
+
+  const invMod = env.NexusInventoryCatalog.createInventoryCatalogModule(ctx);
+  const docsMod = env.NexusDocumentsQr.createDocumentsQrModule(ctx);
+  ctx.documentSummary = docsMod.documentSummary;
+  const agentMod = env.NexusAgentCalendar.createAgentCalendarModule(ctx);
+  const lvMod = env.NexusLensVoice.createLensVoiceModule(ctx);
+
+  // 1) Inventario (nombre de sustancia, fórmula, ubicación, notas) + actividad
+  invMod.renderInventory();
+  invMod.renderActivity();
+  assertNoExecutableNodes($('#inventoryTable').innerHTML, 'renderInventory');
+  assertNoExecutableNodes($('#locationFilter').innerHTML, 'locationFilter');
+  assertNoExecutableNodes($('#activity').innerHTML, 'renderActivity');
+
+  // 2) Búsqueda web con URL javascript:alert(1)
+  await invMod.runWeb('acido');
+  assertNoExecutableNodes($('#webResults').innerHTML, 'runWeb');
+  assert.ok(!$('#webResults').innerHTML.includes('<a '), 'URL javascript: no debe renderizar etiqueta <a>');
+
+  // 3) Documentos (nombre de archivo malicioso) + QR
+  docsMod.renderDocuments();
+  assertNoExecutableNodes($('#documentList').innerHTML, 'renderDocuments');
+  docsMod.processQr(combined);
+  assertNoExecutableNodes($('#qrResult').innerHTML, 'processQr');
+
+  // 4) Nota local + respuesta de IA en chat
+  await agentMod.assistantAsk('Nexus, anotá ' + combined, { speak: false });
+  assertNoExecutableNodes($('#aiChat').innerHTML, 'assistantAsk/note');
+
+  // 5) Salida OCR / Lens con hipótesis visual y URL javascript:
+  const lensContext = lvMod.buildNexusLensContext([
+    {
+      source: 'ocr',
+      type: 'ocr-text',
+      value: combined,
+      confidence: 88,
+      local: true
+    },
+    {
+      source: 'openrouter-vision',
+      type: 'visual-hypothesis',
+      value: { title: combined, description: combined, details: combined, tags: [combined], safetyWarnings: [combined] },
+      confidence: 70,
+      local: false
+    },
+    {
+      source: 'web',
+      type: 'web-source',
+      value: { title: combined, snippet: combined, url: 'javascript:alert(1)' },
+      confidence: 50,
+      local: false
+    }
+  ]);
+  lvMod.renderLensResult(lensContext);
+  assert.ok($('#lensResult').innerHTML.length > 0);
+  assertNoExecutableNodes($('#lensResult').innerHTML, 'lensResult');
+  assertNoExecutableNodes($('#lensEvidence').innerHTML, 'lensEvidence');
 });
 
 test('5) Aviso modal de privacidad de voz con Internet OFF y persistencia solo por sesión', async () => {

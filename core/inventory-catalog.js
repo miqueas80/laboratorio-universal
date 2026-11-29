@@ -787,7 +787,10 @@
       if (epoch !== webQueryEpoch || !state.web) return out;
       if (out.results.length) {
         box.innerHTML = `<div class="notice"><strong>🌐 ${escapeHtml(out.provider)}</strong> · resultados externos (no son evidencia del inventario).</div>` +
-          out.results.map(x => `<div class="result-card"><strong>${escapeHtml(x.title)}</strong><div class="muted">${escapeHtml(x.snippet || '')}</div>${x.url ? `<a href="${escapeHtml(safeExternalUrl(x.url))}" target="_blank" rel="noopener noreferrer">Abrir fuente</a>` : ''}</div>`).join('');
+          out.results.map(x => {
+            const safeUrl = safeExternalUrl(x.url);
+            return `<div class="result-card"><strong>${escapeHtml(x.title)}</strong><div class="muted">${escapeHtml(x.snippet || '')}</div>${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Abrir fuente</a>` : ''}</div>`;
+          }).join('');
         return out;
       }
       box.innerHTML = '<div class="notice warn">Internet no devolvió resultados en este momento. Esto no afecta la búsqueda local.</div>';

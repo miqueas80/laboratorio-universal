@@ -760,7 +760,7 @@
             .then(r => toast(r?.ok ? `Anotado: ${proposal}` : (r?.error || 'No se pudo guardar la nota.')));
         };
       }
-      evidence.innerHTML = '<h3>Origen de la evidencia</h3>' + result.evidences.map(e => `<div class="result-card"><strong>${escapeHtml(e.source)} · ${escapeHtml(e.type)}</strong><div class="muted">${e.local ? 'local' : 'externa'} · ${e.metadata?.scoreKind === 'cosine-similarity' ? 'similitud no calibrada' : 'confianza ' + e.confidence + '%'}</div><div>${escapeHtml(typeof e.value === 'string' ? e.value : JSON.stringify(e.value))}</div></div>`).join('');
+      evidence.innerHTML = '<h3>Origen de la evidencia</h3>' + result.evidences.map(e => `<div class="result-card"><strong>${escapeHtml(e.source)} · ${escapeHtml(e.type)}</strong><div class="muted">${e.local ? 'local' : 'externa'} · ${e.metadata?.scoreKind === 'cosine-similarity' ? 'similitud no calibrada' : 'confianza ' + escapeHtml(String(e.confidence ?? 0)) + '%'}</div><div>${escapeHtml(typeof e.value === 'string' ? e.value : JSON.stringify(e.value))}</div></div>`).join('');
       const selected = $('#lensSelectedObject');
       const frameHint = $('#lensFrameHint');
       if (selected) selected.textContent = record?.name || visual?.hypothesis || 'Sin objeto confirmado';
@@ -1598,6 +1598,7 @@
       sanitizeLensProviderAnalysis,
       lensProviderChemicalClaim,
       buildNexusLensContext,
+      renderLensResult,
       isVoiceMonitoring: () => voiceMonitoring,
       confirmNativeVoicePrivacy,
       getNativeVoiceSessionChoice,
