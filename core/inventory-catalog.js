@@ -42,51 +42,181 @@
         : 0;
     }
 
-    // Caché derivada e índice ligero por token para inventarios grandes (hasta 50.000+ registros <50 ms por consulta).
+    // Índice invertido compacto (Int32Array por token) construido por lotes (~8 ms) sin bloquear el hilo principal.
+    const INDEX_SYNC_LIMIT = 500;
+    const INDEX_CHUNK_BUDGET_MS = 8;
     let invCacheRef = null;
     let invCacheLen = -1;
-    let invCache = { entries: [], locs: [], counts: { ok: 0, warn: 0, danger: 0 }, tokenIndex: new Map() };
+    let invIndexEpoch = 0;
+    let invIndexPromise = null;
+    let invCache = {
+      ready: true,
+      building: false,
+      progress: 100,
+      maxChunkMs: 0,
+      locs: [],
+      counts: { ok: 0, warn: 0, danger: 0 },
+      tokenIndex: new Map()
+    };
 
-    function ensureInventoryCache() {
-      const list = Array.isArray(state.inventory) ? state.inventory : [];
-      if (list === invCacheRef && list.length === invCacheLen) return invCache;
-      const entries = new Array(list.length);
-      const locSet = new Set();
-      const counts = { ok: 0, warn: 0, danger: 0 };
-      const tokenIndex = new Map();
-      for (let i = 0; i < list.length; i++) {
-        const r = list[i];
-        const name = norm(r.name);
-        const formula = norm(r.formula);
-        const id = norm(r.id);
-        const loc = norm(r.location);
-        const hay = `${id} ${norm(r.originalNumber)} ${name} ${formula} ${norm(r.physicalState)} ${norm(r.presentation)} ${loc} ${norm(r.notes)}`;
-        const status = inventoryStatus(r);
-        counts[status[0]]++;
-        if (r.location) locSet.add(r.location);
-        entries[i] = { r, hay, name, formula, id, loc, status };
-        const toks = hay.match(/[a-z0-9]+/g);
-        if (toks) {
-          const seen = new Set();
-          for (let t = 0; t < toks.length; t++) {
-            const tok = toks[t];
-            if (tok.length < 2 || seen.has(tok)) continue;
-            seen.add(tok);
-            let bucket = tokenIndex.get(tok);
-            if (!bucket) { bucket = []; tokenIndex.set(tok, bucket); }
-            bucket.push(i);
+    function setInventoryIndexStatus(text, visible = false) {
+      const el = $('#inventoryIndexStatus');
+      if (!el) return;
+      el.textContent = text;
+      el.hidden = !visible;
+    }
+
+    function scheduleIndexYield(fn) {
+      if (typeof globalThis.requestIdleCallback === 'function') {
+        globalThis.requestIdleCallback(() => fn(), { timeout: 24 });
+      } else {
+        setTimeout(fn, 0);
+      }
+    }
+
+    function extractRecordTokens(r) {
+      const raw = `${norm(r.id)} ${norm(r.originalNumber)} ${norm(r.name)} ${norm(r.formula)} ${norm(r.location)}`;
+      const toks = raw.match(/[a-z0-9]+/g);
+      if (!toks) return [];
+      const seen = new Set();
+      const out = [];
+      for (let i = 0; i < toks.length; i++) {
+        const tok = toks[i];
+        if (tok.length < 2 || seen.has(tok)) continue;
+        seen.add(tok);
+        out.push(tok);
+        if (tok.length > 4 && /(?:es|s)$/.test(tok)) {
+          const stem = tok.replace(/(?:es|s)$/, '');
+          if (stem.length >= 2 && !seen.has(stem)) {
+            seen.add(stem);
+            out.push(stem);
           }
         }
       }
-      const locs = [...locSet].sort((a, b) => a.localeCompare(b, 'es'));
-      invCacheRef = list;
-      invCacheLen = list.length;
-      invCache = { entries, locs, counts, tokenIndex };
+      return out;
+    }
+
+    function compactTokenIndex(rawMap) {
+      const compact = new Map();
+      for (const [tok, arr] of rawMap.entries()) {
+        compact.set(tok, Int32Array.from(arr));
+      }
+      rawMap.clear();
+      return compact;
+    }
+
+    function buildInventoryIndexAsync(list = state.inventory) {
+      const rows = Array.isArray(list) ? list : [];
+      if (rows === invCacheRef && rows.length === invCacheLen && (invCache.ready || invCache.building)) {
+        return invIndexPromise || Promise.resolve(invCache);
+      }
+      invCacheRef = rows;
+      invCacheLen = rows.length;
+      const epoch = ++invIndexEpoch;
+      const locSet = new Set();
+      const counts = { ok: 0, warn: 0, danger: 0 };
+      const rawTokens = new Map();
+
+      const processOne = i => {
+        const r = rows[i];
+        const status = inventoryStatus(r);
+        counts[status[0]]++;
+        if (r.location) locSet.add(r.location);
+        const toks = extractRecordTokens(r);
+        for (let t = 0; t < toks.length; t++) {
+          const tok = toks[t];
+          let bucket = rawTokens.get(tok);
+          if (!bucket) { bucket = []; rawTokens.set(tok, bucket); }
+          bucket.push(i);
+        }
+      };
+
+      const finish = maxChunkMs => {
+        if (epoch !== invIndexEpoch) return invCache;
+        const locs = [...locSet].sort((a, b) => a.localeCompare(b, 'es'));
+        locSet.clear();
+        invCache = {
+          ready: true,
+          building: false,
+          progress: 100,
+          maxChunkMs,
+          locs,
+          counts,
+          tokenIndex: compactTokenIndex(rawTokens)
+        };
+        setInventoryIndexStatus('', false);
+        return invCache;
+      };
+
+      // Inventarios pequeños: indexado síncrono instantáneo (<3 ms)
+      if (rows.length <= INDEX_SYNC_LIMIT) {
+        const t0 = globalThis.performance?.now?.() ?? Date.now();
+        for (let i = 0; i < rows.length; i++) processOne(i);
+        const dt = (globalThis.performance?.now?.() ?? Date.now()) - t0;
+        const done = finish(dt);
+        invIndexPromise = Promise.resolve(done);
+        return invIndexPromise;
+      }
+
+      // Inventarios grandes: construcción incremental por lotes (~8 ms) sin congelar la UI
+      invCache = {
+        ready: false,
+        building: true,
+        progress: 0,
+        maxChunkMs: 0,
+        locs: [],
+        counts: { ok: 0, warn: 0, danger: 0 },
+        tokenIndex: new Map()
+      };
+      setInventoryIndexStatus('Indexando… 0 %', true);
+
+      let cursor = 0;
+      let maxChunkMs = 0;
+      invIndexPromise = new Promise(resolve => {
+        const step = () => {
+          if (epoch !== invIndexEpoch) { resolve(invCache); return; }
+          const sliceStart = globalThis.performance?.now?.() ?? Date.now();
+          let processedInSlice = 0;
+          while (cursor < rows.length) {
+            processOne(cursor++);
+            processedInSlice++;
+            if ((processedInSlice & 63) === 0) {
+              const elapsed = (globalThis.performance?.now?.() ?? Date.now()) - sliceStart;
+              if (elapsed >= INDEX_CHUNK_BUDGET_MS) break;
+            }
+          }
+          const sliceMs = (globalThis.performance?.now?.() ?? Date.now()) - sliceStart;
+          if (sliceMs > maxChunkMs) maxChunkMs = sliceMs;
+
+          if (cursor < rows.length) {
+            const pct = Math.min(99, Math.round((cursor / rows.length) * 100));
+            invCache.progress = pct;
+            invCache.maxChunkMs = maxChunkMs;
+            setInventoryIndexStatus(`Indexando… ${pct} % (${cursor.toLocaleString('es-AR')} / ${rows.length.toLocaleString('es-AR')})`, true);
+            scheduleIndexYield(step);
+          } else {
+            const done = finish(maxChunkMs);
+            if (state.view === 'inventory') {
+              try { renderInventory(); } catch {}
+            }
+            resolve(done);
+          }
+        };
+        scheduleIndexYield(step);
+      });
+      return invIndexPromise;
+    }
+
+    function ensureInventoryCache() {
+      const list = Array.isArray(state.inventory) ? state.inventory : [];
+      if (list !== invCacheRef || list.length !== invCacheLen) {
+        buildInventoryIndexAsync(list);
+      }
       return invCache;
     }
 
     function candidateIndicesForTerms(terms, cache) {
-      if (!terms.length || cache.entries.length < 200) return null;
+      if (!cache.ready || !terms.length || state.inventory.length < 200) return null;
       let best = null;
       for (const term of terms) {
         if (term.length < 2) return null;
@@ -98,32 +228,61 @@
       return best;
     }
 
+    function scoreRecordDirect(r, nq, terms) {
+      const name = norm(r.name);
+      const formula = norm(r.formula);
+      const id = norm(r.id);
+      const loc = norm(r.location);
+      const hay = `${id} ${norm(r.originalNumber)} ${name} ${formula} ${norm(r.physicalState)} ${norm(r.presentation)} ${loc} ${norm(r.notes)}`;
+      let score = termScore(hay, terms);
+      if (id === nq || name === nq) score += 100;
+      if (formula && formula === nq) score += 80;
+      if (name.includes(nq)) score += 45;
+      if (formula && formula.includes(nq)) score += 35;
+      if (loc.includes(nq)) score += 20;
+      if (hay.includes(nq)) score += 10;
+      return score;
+    }
+
     function rankInventory(q) {
       const nq = norm(q);
       const terms = searchTerms(q);
       if (!nq || !terms.length) return [];
+      const list = Array.isArray(state.inventory) ? state.inventory : [];
       const cache = ensureInventoryCache();
       const candidates = candidateIndicesForTerms(terms, cache);
       const out = [];
-      const scoreEntry = e => {
-        let score = termScore(e.hay, terms);
-        if (e.id === nq || e.name === nq) score += 100;
-        if (e.formula && e.formula === nq) score += 80;
-        if (e.name.includes(nq)) score += 45;
-        if (e.formula && e.formula.includes(nq)) score += 35;
-        if (e.loc.includes(nq)) score += 20;
-        if (e.hay.includes(nq)) score += 10;
-        if (score > 0) out.push({ r: e.r, score });
-      };
       if (candidates) {
-        for (let i = 0; i < candidates.length; i++) scoreEntry(cache.entries[candidates[i]]);
+        for (let i = 0; i < candidates.length; i++) {
+          const r = list[candidates[i]];
+          if (!r) continue;
+          const score = scoreRecordDirect(r, nq, terms);
+          if (score > 0) out.push({ r, score });
+        }
         if (!out.length) {
-          for (let i = 0; i < cache.entries.length; i++) scoreEntry(cache.entries[i]);
+          for (let i = 0; i < list.length; i++) {
+            const score = scoreRecordDirect(list[i], nq, terms);
+            if (score > 0) out.push({ r: list[i], score });
+          }
         }
       } else {
-        for (let i = 0; i < cache.entries.length; i++) scoreEntry(cache.entries[i]);
+        // Fallback lineal activo mientras el índice se construye o para inventarios pequeños
+        for (let i = 0; i < list.length; i++) {
+          const score = scoreRecordDirect(list[i], nq, terms);
+          if (score > 0) out.push({ r: list[i], score });
+        }
       }
       return out.sort((a, b) => b.score - a.score || a.r.id.localeCompare(b.r.id));
+    }
+
+    function getInventoryIndexStatus() {
+      return {
+        ready: invCache.ready,
+        building: invCache.building,
+        progress: invCache.progress,
+        maxChunkMs: invCache.maxChunkMs,
+        tokens: invCache.tokenIndex.size
+      };
     }
 
     function searchLocal(q) {
@@ -879,6 +1038,8 @@
       searchText,
       termScore,
       rankInventory,
+      buildInventoryIndexAsync,
+      getInventoryIndexStatus,
       searchLocal,
       loadCatalogMaster,
       renderMiniCalendar,
