@@ -154,7 +154,7 @@
       const el = $('#activity');
       if (!el) return;
       el.innerHTML = state.activity.length
-        ? state.activity.map(a => `<div class="activity"><span>●</span><span>${escapeHtml(a.text)}</span><span class="time">${a.at}</span></div>`).join('')
+        ? state.activity.map(a => `<div class="activity"><span>●</span><span>${escapeHtml(a.text)}</span><span class="time">${escapeHtml(a.at)}</span></div>`).join('')
         : '<div class="empty">Sin actividad todavía.</div>';
     }
 
@@ -796,7 +796,7 @@
         ['⌁', 'Informe', 'Abrir Informes', 'reports'],
         ['⚙', 'Ajustes', 'Abrir Ajustes', 'settings']
       ];
-      $('#commandList').innerHTML = items.map(x => `<button class="command-item" data-command="${x[3]}"><span><strong>${x[0]} ${x[1]}</strong><br><span class="muted">${x[2]}</span></span><span class="kbd">Enter</span></button>`).join('');
+      $('#commandList').innerHTML = items.map(x => `<button class="command-item" data-command="${escapeHtml(x[3])}"><span><strong>${escapeHtml(x[0])} ${escapeHtml(x[1])}</strong><br><span class="muted">${escapeHtml(x[2])}</span></span><span class="kbd">Enter</span></button>`).join('');
       $$('[data-command]').forEach(b => {
         b.onclick = () => {
           setView(b.dataset.command);
