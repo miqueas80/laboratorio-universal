@@ -91,34 +91,58 @@ test('1 y 2) Prevención de falsos positivos en voz: red/foco y notas/movimiento
     runIntegrity: () => ({ ok: true, recordCount: 0, uniqueIds: 0 })
   };
 
+  let hardwareLedCalls = [];
+  env.NexusHardware.setLed = async (id, on) => {
+    hardwareLedCalls.push({ id, on });
+    return { id, on };
+  };
+
   const agent = env.NexusAgentCalendar.createAgentCalendarModule(ctx);
 
-  // 1) "Nexus, apagá el foco" / "Nexus, apagá foco 1" NO desactiva Internet
+  // 1) "Nexus, apagá el foco" NO desactiva Internet y SÍ llega a hardware
   state.web = true;
-  const focoPlan = agent.fastAgentPlan('Nexus, apagá el foco');
-  assert.notEqual(focoPlan?.action, 'toggle_web');
-  const foco1Plan = agent.fastAgentPlan('Nexus, apagá foco 1');
-  assert.equal(foco1Plan?.action, 'set_hardware_led');
+  const focoTurn = await agent.nexusAgentTurn('Nexus, apagá el foco', { speak: false, localOnly: true });
+  assert.equal(focoTurn.actions[0]?.name, 'set_hardware_led');
   assert.equal(state.web, true);
+  assert.equal(hardwareLedCalls.length, 1);
+  assert.deepEqual(hardwareLedCalls[0], { id: 1, on: false });
 
-  // "Nexus, apagá internet" y "Nexus, apagá la red" SÍ desactivan Internet
-  await agent.nexusAgentTurn('Nexus, apagá internet', { speak: false, localOnly: true });
-  assert.equal(state.web, false);
-  state.web = true;
-  await agent.nexusAgentTurn('Nexus, apagá la red', { speak: false, localOnly: true });
-  assert.equal(state.web, false);
+  // Variantes con y sin tildes, mayúsculas, "Che Nexus", "Oye Nexus", muletillas iniciales -> SÍ apagan Internet (idempotente)
+  for (const phrase of [
+    'Nexus, apagá internet',
+    'NEXUS APAGA INTERNET',
+    'Che Nexus, apagar la red',
+    'Oye Nexus, cortá la conexión',
+    'ehh bueno Nexus, corta la conexion'
+  ]) {
+    state.web = true;
+    await agent.nexusAgentTurn(phrase, { speak: false, localOnly: true });
+    assert.equal(state.web, false, `Debe apagar Internet para: ${phrase}`);
+    // Idempotencia: repetir con Internet ya OFF mantiene OFF sin error
+    const idem = await agent.nexusAgentTurn(phrase, { speak: false, localOnly: true });
+    assert.equal(state.web, false);
+    assert.equal(idem.actions[0]?.result?.ok, true);
+  }
 
-  // 2) "Nexus, guardá el ácido en el armario" NO se clasifica como nota
+  // 2) "Nexus, guardá el ácido en el armario" NO crea nota
+  const beforeCount = agent.localNotes().length;
   assert.equal(agent.parseVoiceReminderOrNote('Nexus, guardá el ácido en el armario'), null);
+  await agent.nexusAgentTurn('Nexus, guardá el ácido en el armario', { speak: false, localOnly: true });
+  assert.equal(agent.localNotes().length, beforeCount);
 
-  // "Nexus, guardá que el ácido está en el armario" y "Nexus, anotá comprar pan" SÍ crean nota
-  const n1 = await agent.nexusAgentTurn('Nexus, guardá que el ácido está en el armario', { speak: false, localOnly: true });
-  assert.equal(n1.actions[0]?.name, 'create_note');
-  assert.equal(n1.actions[0]?.result?.ok, true);
-
-  const n2 = await agent.nexusAgentTurn('Nexus, anotá comprar pan', { speak: false, localOnly: true });
-  assert.equal(n2.actions[0]?.name, 'create_note');
-  assert.equal(agent.localNotes().length, 2);
+  // Variantes explícitas SÍ crean nota
+  for (const phrase of [
+    'Nexus, guardá que el ácido está en el armario',
+    'Nexus, anotá comprar pan',
+    'Che Nexus, recuérdame revisar el pH',
+    'Oye Nexus, recordame pedir guantes',
+    'Eh, Nexus, haceme acordar de calibrar la balanza'
+  ]) {
+    const res = await agent.nexusAgentTurn(phrase, { speak: false, localOnly: true });
+    assert.equal(res.actions[0]?.name, 'create_note', `Debe crear nota para: ${phrase}`);
+    assert.equal(res.actions[0]?.result?.ok, true);
+  }
+  assert.equal(agent.localNotes().length, beforeCount + 5);
 });
 
 test('3) nexus_x_notes_v1: exportación JSON, importación con fusión por updatedAt/deleted y Drive con INSTALL_SCOPE', async () => {
@@ -234,6 +258,16 @@ test('3) nexus_x_notes_v1: exportación JSON, importación con fusión por updat
   assert.equal(importRes.ok, true);
   assert.equal(importRes.activeNotes, 2);
   assert.equal(ctxA.localNotes().find(n => n.id === 'n1').texto, 'Nota actualizada');
+  assert.equal(ctxA.localNotes().find(n => n.id === 'n2'), undefined);
+  assert.equal(ctxA.allLocalNotesWithTombstones().find(n => n.id === 'n2').deleted, true);
+
+  // Tombstone no resucita si se reimporta una copia más vieja no eliminada
+  await ctxA.importLocalBackupJson({
+    format: 'nexus-x-local-backup-v2',
+    notes: [
+      { id: 'n2', texto: 'Intento de resurrección vieja', createdAt: '2026-11-28T10:00:00Z', updatedAt: '2026-11-28T11:00:00Z', deleted: false }
+    ]
+  });
   assert.equal(ctxA.localNotes().find(n => n.id === 'n2'), undefined);
   assert.equal(ctxA.allLocalNotesWithTombstones().find(n => n.id === 'n2').deleted, true);
 
@@ -476,7 +510,7 @@ test('5) Aviso modal de privacidad de voz con Internet OFF y persistencia solo p
   assert.equal(modalOpen, false);
 });
 
-test('6) Service Worker: existencia física en disco de todo CORE, navegación offline y NetworkOnly', () => {
+test('6) Service Worker: existencia física de CORE y comportamiento real de fetch offline / NetworkOnly', async () => {
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const m = swSrc.match(/const CORE=\[([\s\S]*?)\];/);
   assert.ok(m, 'sw.js debe declarar CORE');
@@ -489,10 +523,55 @@ test('6) Service Worker: existencia física en disco de todo CORE, navegación o
     assert.equal(fs.existsSync(diskPath), true, `Falta en disco recurso precacheado: ${rel}`);
   }
 
-  // NetworkOnly explícito para Google Drive / OAuth y OpenRouter
-  assert.ok(swSrc.includes("url.hostname==='openrouter.ai'"));
-  assert.ok(swSrc.includes("url.hostname==='www.googleapis.com'"));
-  assert.ok(swSrc.includes("url.hostname==='accounts.google.com'"));
-  // Navegación offline soporta privacidad.html e index.html
-  assert.ok(swSrc.includes("clean.pathname.endsWith('.html')"));
+  // Ejecutar sw.js en entorno Service Worker simulado y probar comportamiento de fetch
+  const listeners = new Map();
+  const cachedHtml = new Response('<html>NEXUS-X offline</html>', { status: 200, headers: { 'Content-Type': 'text/html' } });
+  const cachedResponses = new Map([
+    ['./index.html', cachedHtml],
+    ['https://escuela.edu.ar/index.html', cachedHtml]
+  ]);
+  const swEnv = loadEnv([], {
+    location: { origin: 'https://escuela.edu.ar', href: 'https://escuela.edu.ar/sw.js' },
+    registration: { scope: 'https://escuela.edu.ar/' },
+    addEventListener: (ev, fn) => listeners.set(ev, fn),
+    importScripts: (...rels) => {
+      for (const rel of rels) {
+        const clean = String(rel).replace(/^\.\//, '');
+        vm.runInContext(fs.readFileSync(path.join(ROOT, clean), 'utf8'), swEnv, { filename: clean });
+      }
+    },
+    caches: {
+      open: async () => ({ match: async k => cachedResponses.get(k) || null, put: async () => {} }),
+      match: async k => cachedResponses.get(typeof k === 'string' ? k : k?.url) || null
+    },
+    fetch: async () => { throw new Error('offline'); }
+  });
+  vm.runInContext(swSrc, swEnv, { filename: 'sw.js' });
+  const onFetch = listeners.get('fetch');
+  assert.equal(typeof onFetch, 'function');
+
+  // APIs externas (OpenRouter y Google Drive) deben quedar en NetworkOnly (sin respondWith de caché)
+  for (const externalUrl of [
+    'https://openrouter.ai/api/v1/chat/completions',
+    'https://www.googleapis.com/drive/v3/files',
+    'https://accounts.google.com/gsi/client'
+  ]) {
+    let responded = false;
+    onFetch({
+      request: { url: externalUrl, method: 'GET', mode: 'cors' },
+      respondWith() { responded = true; }
+    });
+    assert.equal(responded, false, `SW no debe interceptar/cachear ${externalUrl}`);
+  }
+
+  // Navegación offline debe responder desde caché con index.html
+  let navPromise = null;
+  onFetch({
+    request: { url: 'https://escuela.edu.ar/index.html', method: 'GET', mode: 'navigate' },
+    respondWith(p) { navPromise = p; }
+  });
+  assert.ok(navPromise, 'SW debe responder navegaciones offline');
+  const navRes = await navPromise;
+  assert.equal(navRes.status, 200);
+  assert.ok((await navRes.text()).includes('NEXUS-X offline'));
 });

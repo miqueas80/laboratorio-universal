@@ -342,17 +342,17 @@
         .replace(/[¿?¡!.,;:]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
-        .replace(/^(?:che|oye|ey|hola|por favor|porfa|porfavor)\s+/, '')
+        .replace(/^(?:(?:eh+|emm+|bueno|este|a\s+ver|che|oye|ey|hola|por favor|porfa|porfavor)\s+)+/, '')
         .replace(/^(?:nexus(?:[- ]?x)?|nexo|nexos)\s+/, '')
-        .replace(/^(?:che|oye|ey|por favor|porfa|porfavor|quiero que|necesito que|me podes|podes|me podrias|podrias)\s+/, '')
+        .replace(/^(?:(?:eh+|emm+|bueno|che|oye|ey|por favor|porfa|porfavor|quiero que|necesito que|me podes|podes|me podrias|podrias)\s+)+/, '')
         .trim();
     }
 
     function stripWakePreservingText(raw) {
       return String(raw ?? '')
         .trim()
-        .replace(/^(?:(?:che|oye|ey|hola|por\s+favor|porfa)[,:\s]+)?(?:nexus(?:[- ]?x)?|nexo|nexos)[,:\s]*/i, '')
-        .replace(/^(?:che|oye|ey|por\s+favor|porfa)[,:\s]+/i, '')
+        .replace(/^(?:(?:eh+|emm+|bueno|este|a\s+ver|che|oye|ey|hola|por\s+favor|porfa)[,:\s]+)*(?:nexus(?:[- ]?x)?|nexo|nexos)[,:\s]*/i, '')
+        .replace(/^(?:(?:eh+|emm+|bueno|che|oye|ey|por\s+favor|porfa)[,:\s]+)+/i, '')
         .replace(/^[¿¡]+/, '')
         .replace(/[.!?]+$/, '')
         .trim();
@@ -486,6 +486,8 @@
       if (v4) return v4;
       const hw = globalThis.NexusHardware?.parseCommand?.(n);
       if (hw) return hw;
+      const singleLed = n.match(/^(apaga|apagar|desactiva|desactivar|corta|cortar|prende|prender|enciende|encender|encende|activa|activar)\s+(?:el|la)?\s*(?:foco|luz|led)$/);
+      if (singleLed) return { action: 'set_hardware_led', id: 1, state: /^(?:prende|prender|enciende|encender|encende|activa|activar)$/.test(singleLed[1]) ? 'on' : 'off' };
       m = n.match(/^(?:buscar|busca|consulta|consultar)\s+(.+)$/);
       if (m) return { action: 'research', query: m[1].trim() };
       if (/^(?:(?:sincroniza|sincronizar|respalda|respaldar|subi|subir|sube)\s+(?:(?:los\s+)?documentos?|ahora|(?:en\s+|con\s+)?(?:google\s+)?drive)|sincronizacion\s+(?:de\s+)?(?:documentos|drive))$/.test(n)) return { action: 'sync_drive' };
