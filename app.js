@@ -5,7 +5,7 @@ if (!DOM || typeof DOM.querySelector !== 'function') throw new Error('NEXUS-X re
 
 const INSTALL_SCOPE = encodeURIComponent(new URL('./', location.href).pathname);
 const STORE_PREFIX = 'nexus-x-institutional:' + INSTALL_SCOPE + ':';
-const APP_VERSION = '2026.10.11-institucional-limpia-v1';
+const APP_VERSION = '2026.11.28-institucional-limpia-v2';
 
 const { canonicalId, validId, qrExtractId, normalizeLensNexusCode } = globalThis.NexusSecurityIds || (() => { throw new Error('Falta core/security-ids.js'); })();
 const { validateInventory, normalizeRecord, commitInventorySnapshot, restoreInventorySnapshot } = globalThis.NexusInventoryDomain || (() => { throw new Error('Falta core/inventory-domain.js'); })();
