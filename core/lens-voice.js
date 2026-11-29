@@ -6,7 +6,7 @@
   function createLensVoiceModule(ctx) {
     const {
       DOM, $, location, navigator, state, DOC_DB, DOC_STORE,
-      writeStorage, removeStorage, toast, saveActivity, fetchTimeout, setView
+      writeStorage, removeStorage, toast, showModal, hideModal, saveActivity, fetchTimeout, setView
     } = ctx;
 
     const { escapeHtml, norm, safeExternalUrl, qrExtractId, normalizeLensNexusCode } = root.NexusSecurityIds;
