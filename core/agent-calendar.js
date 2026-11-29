@@ -952,6 +952,7 @@
       }
       if (route.followup) answer = 'LOCAL · ' + answerNexusFollowup(route.followup);
       if (route.kind === 'LOCAL' && !route.local && !route.followup) answer = 'LOCAL · ' + (route.clarification || localAssistantResponse(q));
+      let engineUsed = 'Motor local';
       if (route.kind !== 'LOCAL') {
         nexusLocalContext = { entityId: '', documentPath: '', at: 0 };
         if (!state.web) answer += (answer ? '\n\n' : '') + 'EXTERNA · Activá Internet y conectá OpenRouter en Ajustes para consultas externas. Los resultados locales ya están disponibles.';
@@ -965,18 +966,51 @@
               lensSummary
             ].filter(Boolean).join('\n');
             const out = await ctx.askOpenRouter(stripWakePreservingText(route.externalQuery) || route.externalQuery, { context });
-            if (!out.ok) throw new Error(out.error || 'Sin respuesta externa');
-            answer += (answer ? '\n\n' : '') + `EXTERNA (${out.model}) · ` + out.answer;
+            if (out.timedOut) {
+              const thinkingEl = $('#aiThinking');
+              if (thinkingEl) {
+                thinkingEl.hidden = false;
+                thinkingEl.textContent = 'Tiempo de espera agotado en OpenRouter · respondiendo con Motor local…';
+              }
+              answer += (answer ? '\n\n' : '') + `TIMEOUT OPENROUTER · ${out.error}\n\nLOCAL (Motor local) · ` + localAssistantResponse(q);
+              engineUsed = 'Motor local (fallback por timeout)';
+            } else if (!out.ok) {
+              throw new Error(out.error || 'Sin respuesta externa');
+            } else {
+              engineUsed = `OpenRouter (${out.model})`;
+              answer += (answer ? '\n\n' : '') + `EXTERNA (${engineUsed}) · ` + out.answer;
+            }
           } catch (e) {
-            answer += (answer ? '\n\n' : '') + 'EXTERNA NO DISPONIBLE · ' + e.message + ' ' + localAvailabilityMessage();
+            answer += (answer ? '\n\n' : '') + 'EXTERNA NO DISPONIBLE · ' + e.message + '\n\nLOCAL (Motor local) · ' + localAssistantResponse(q);
+            engineUsed = 'Motor local (fallback)';
           }
         }
       }
+      const elapsedMs = Math.max(0, Math.round(performance.now() - t0));
       state.agentHistory.push({ role: 'user', text: q }, { role: 'assistant', text: answer });
       state.agentHistory = state.agentHistory.slice(-12);
-      updateAgentTelemetry({ mode: route.kind, ms: Math.round(performance.now() - t0), actions: actions.filter(x => x.result.ok).length });
+      updateAgentTelemetry({ mode: route.kind, ms: elapsedMs, actions: actions.filter(x => x.result.ok).length });
       if (speak) ctx.speakText(answer);
-      return { answer, actions, fast: route.kind === 'LOCAL', route: route.kind };
+      return { answer, actions, fast: route.kind === 'LOCAL', route: route.kind, engine: engineUsed, elapsedMs };
+    }
+
+    function startThinkingTimer(targetEl, prefix = 'Pensando…') {
+      const started = performance.now();
+      const render = () => {
+        if (!targetEl) return;
+        const secs = ((performance.now() - started) / 1000).toFixed(1).replace('.', ',');
+        targetEl.hidden = false;
+        targetEl.textContent = `${prefix} · ${secs} s`;
+      };
+      render();
+      const id = setInterval(render, 100);
+      return () => {
+        clearInterval(id);
+        if (targetEl) {
+          targetEl.textContent = '';
+          targetEl.hidden = true;
+        }
+      };
     }
 
     async function assistantAsk(q, { speak = false } = {}) {
@@ -988,10 +1022,13 @@
       if (state.view !== 'ai') setView('ai');
       $('#aiInput').value = '';
       $('#aiChat').insertAdjacentHTML('beforeend', `<div class="msg user">${escapeHtml(q)}</div>`);
+      const stopThinking = startThinkingTimer($('#aiThinking'), 'Pensando…');
       try {
         const out = await nexusAgentTurn(q, { speak });
         const done = out.actions?.filter(x => x.result?.ok).length || 0;
-        const note = out.actions?.length ? `<div class="footer-note">⚙ ${done}/${out.actions.length} acciones completadas.</div>` : '';
+        const engineTag = out.engine ? ` · ${escapeHtml(out.engine)}` : '';
+        const timeTag = Number.isFinite(out.elapsedMs) ? ` · ${(out.elapsedMs / 1000).toFixed(1).replace('.', ',')} s` : '';
+        const note = `<div class="footer-note">⚙ ${out.actions?.length ? `${done}/${out.actions.length} acciones` : 'Respuesta'}${engineTag}${timeTag}</div>`;
         $('#aiChat').insertAdjacentHTML('beforeend', `<div class="msg bot">${escapeHtml(out.answer || 'Sin respuesta.')}${note}</div>`);
         $('#aiChat').scrollTop = $('#aiChat').scrollHeight;
         return out.answer || '';
@@ -1001,6 +1038,7 @@
         if (speak) ctx.speakText(msg);
         return msg;
       } finally {
+        stopThinking();
         state.assistantBusy = false;
         $('#aiBtn').disabled = false;
       }

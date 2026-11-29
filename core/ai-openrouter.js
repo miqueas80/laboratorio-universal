@@ -246,7 +246,8 @@
       systemPrompt = 'Respondé en español de forma clara y concisa. Nunca inventes datos de laboratorio.',
       context = '',
       maxTokens = 1200,
-      temperature = 0.2
+      temperature = 0.2,
+      timeoutMs = 20000
     } = {}) {
       const q = String(prompt || '').trim();
       if (!q) return { ok: false, error: 'La consulta está vacía.' };
@@ -265,6 +266,12 @@
         : q.slice(0, 6000);
       messages.push({ role: 'user', content: userContent });
 
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      let timedOut = false;
+      const timer = controller && timeoutMs > 0
+        ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs)
+        : null;
+
       try {
         const res = await fetchImpl(OPENROUTER_CHAT_URL, {
           method: 'POST',
@@ -280,6 +287,7 @@
             max_tokens: maxTokens,
             temperature
           }),
+          ...(controller ? { signal: controller.signal } : {}),
           cache: 'no-store'
         });
 
@@ -307,7 +315,12 @@
         if (!answer) return { ok: false, error: 'OpenRouter devolvió una respuesta vacía.' };
         return { ok: true, answer, model: data?.model || model, provider: 'openrouter' };
       } catch (e) {
+        if (timedOut || e?.name === 'AbortError') {
+          return { ok: false, timedOut: true, error: 'Tiempo de espera agotado al consultar OpenRouter. Continuando con el motor local.' };
+        }
         return { ok: false, error: 'Error de red con OpenRouter: ' + (e?.message || e) };
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     }
 

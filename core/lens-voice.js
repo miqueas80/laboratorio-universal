@@ -1187,11 +1187,27 @@
           return true;
         }
       }
-      const out = await ctx.nexusAgentTurn(raw, { speak: true, localOnly: true, allowOpenRouterChat: true });
-      const failed = out.actions?.filter(a => !a.result?.ok) || [];
-      const response = out.answer || 'No pude interpretar esa orden.';
-      const status = $('#voiceStatusText');
       const details = $('#voiceResponse');
+      const started = performance.now();
+      let voiceThinkingTimer = null;
+      if (details) {
+        const tick = () => {
+          const secs = ((performance.now() - started) / 1000).toFixed(1).replace('.', ',');
+          details.textContent = `Pensando… · ${secs} s`;
+        };
+        tick();
+        voiceThinkingTimer = setInterval(tick, 100);
+      }
+      let out;
+      try {
+        out = await ctx.nexusAgentTurn(raw, { speak: true, localOnly: true, allowOpenRouterChat: true });
+      } finally {
+        if (voiceThinkingTimer) clearInterval(voiceThinkingTimer);
+      }
+      const failed = out.actions?.filter(a => !a.result?.ok) || [];
+      const engineLabel = out.engine ? ` (${out.engine})` : '';
+      const response = (out.answer || 'No pude interpretar esa orden.') + engineLabel;
+      const status = $('#voiceStatusText');
       if (details) details.textContent = response;
       if (status) {
         status.textContent = failed.length
