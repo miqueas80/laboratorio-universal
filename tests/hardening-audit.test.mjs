@@ -627,3 +627,107 @@ test('6) Service Worker: existencia física de CORE y comportamiento real de fet
   assert.equal(navRes.status, 200);
   assert.ok((await navRes.text()).includes('NEXUS-X offline'));
 });
+
+test('7) Prueba de humo de arranque: cargar todos los scripts de index.html en DOM simulado sin errores en consola', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/gi)]
+    .map(m => m[1].replace(/^\.\//, ''))
+    .filter(src => !src.startsWith('mascot/'));
+  assert.ok(scripts.includes('app.js'), 'index.html debe cargar app.js');
+
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+  const elements = new Map();
+  const makeEl = (tag = 'div', id = '') => ({
+    tagName: tag.toUpperCase(),
+    id,
+    innerHTML: '',
+    textContent: '',
+    value: '',
+    checked: false,
+    disabled: false,
+    hidden: false,
+    readOnly: false,
+    dataset: {},
+    style: {},
+    children: [],
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {},
+    removeAttribute() {},
+    getAttribute: () => null,
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() { return true; },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    closest: () => null,
+    appendChild(c) { this.children.push(c); return c; },
+    append(...c) { this.children.push(...c); },
+    prepend(c) { this.children.unshift(c); return c; },
+    replaceChildren(...c) { this.children = c; },
+    insertAdjacentHTML(_p, chunk) { this.innerHTML += chunk; },
+    focus() {},
+    blur() {},
+    remove() {},
+    getClientRects: () => [{ width: 44, height: 44 }]
+  });
+  for (const id of ids) elements.set(id, makeEl('div', id));
+
+  const domListeners = new Map();
+  const consoleErrors = [];
+  const doc = {
+    readyState: 'complete',
+    activeElement: null,
+    currentScript: { src: 'https://escuela.edu.ar/laboratorio-universal/offline/core.js' },
+    body: makeEl('body'),
+    head: makeEl('head'),
+    documentElement: makeEl('html'),
+    getElementById: id => elements.get(id) || null,
+    querySelector: sel => {
+      if (sel.startsWith('#')) return elements.get(sel.slice(1)) || null;
+      return makeEl('div');
+    },
+    querySelectorAll: () => [],
+    createElement: tag => makeEl(tag),
+    createElementNS: (_ns, tag) => makeEl(tag),
+    addEventListener: (ev, fn) => {
+      if (!domListeners.has(ev)) domListeners.set(ev, []);
+      domListeners.get(ev).push(fn);
+    },
+    removeEventListener() {}
+  };
+
+  const localStorage = makeStorage();
+  const sessionStorage = makeStorage();
+  const env = loadEnv(scripts, {
+    document: doc,
+    localStorage,
+    sessionStorage,
+    console: {
+      ...console,
+      error: (...args) => consoleErrors.push(args.map(String).join(' ')),
+      warn: () => {}
+    },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    addEventListener() {},
+    removeEventListener() {},
+    fetch: async () => new Response(JSON.stringify({ sheets: { Hoja1: { rows: [] } } }), { status: 200 }),
+    history: { replaceState() {} },
+    navigator: {
+      onLine: false,
+      userAgent: 'NexusSmokeTest',
+      serviceWorker: { register: async () => ({}), addEventListener() {} },
+      storage: { persist: async () => true, persisted: async () => false, estimate: async () => ({ usage: 0, quota: 1000000 }) }
+    }
+  });
+
+  // Disparar DOMContentLoaded si app.js registró inicialización ahí
+  for (const fn of (domListeners.get('DOMContentLoaded') || [])) {
+    await fn();
+  }
+  await new Promise(r => setTimeout(r, 40));
+
+  assert.equal(consoleErrors.length, 0, `Errores en consola durante arranque: ${consoleErrors.join(' | ')}`);
+  assert.ok(env.NexusSecurityIds?.escapeHtml, 'NexusSecurityIds debe estar inicializado');
+  assert.ok(env.NexusInventoryCatalog?.createInventoryCatalogModule, 'NexusInventoryCatalog debe estar inicializado');
+  assert.ok(env.NexusLensVoice?.createLensVoiceModule, 'NexusLensVoice debe estar inicializado');
+});
