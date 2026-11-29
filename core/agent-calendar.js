@@ -538,9 +538,9 @@
       return result.ok ? 'Listo.' : 'No pude completar la orden.';
     }
 
-    const NEXUS_AGENT_ACTIONS = new Set(['open_view', 'search_inventory', 'open_item', 'search_documents', 'open_document', 'research', 'open_qr', 'start_camera', 'stop_camera', 'analyze_camera', 'open_lens', 'start_lens_camera', 'stop_lens_camera', 'analyze_lens_camera', 'identify_lens_code', 'get_lens_context', 'open_calendar', 'create_calendar_event', 'delete_calendar_event', 'create_note', 'sync_repository', 'sync_drive', 'export_inventory', 'export_report', 'toggle_web', 'status', 'diagnostics', 'clear_chat', 'start_voice', 'stop_voice', 'web_search', 'get_inventory', 'create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'get_documents', 'get_activity', 'get_state', 'read_hardware_sensor', 'set_hardware_led', 'sequence']);
+    const NEXUS_AGENT_ACTIONS = new Set(['open_view', 'search_inventory', 'open_item', 'search_documents', 'open_document', 'research', 'open_qr', 'start_camera', 'stop_camera', 'analyze_camera', 'open_lens', 'start_lens_camera', 'stop_lens_camera', 'analyze_lens_camera', 'identify_lens_code', 'get_lens_context', 'open_calendar', 'create_calendar_event', 'delete_calendar_event', 'create_note', 'generate_experiment', 'sync_repository', 'sync_drive', 'export_inventory', 'export_report', 'toggle_web', 'status', 'diagnostics', 'clear_chat', 'start_voice', 'stop_voice', 'web_search', 'get_inventory', 'create_inventory_item', 'update_inventory_item', 'delete_inventory_item', 'get_documents', 'get_activity', 'get_state', 'read_hardware_sensor', 'set_hardware_led', 'sequence']);
     const NEXUS_AGENT_TOOL_DEFS = [
-      { name: 'open_view', description: 'Abrir cualquier módulo de NEXUS-X.', parameters: { type: 'object', properties: { view: { type: 'string', enum: ['dashboard', 'inventory', 'research', 'ai', 'qr', 'lens', 'documents', 'reports', 'settings'] } }, required: ['view'] } },
+      { name: 'open_view', description: 'Abrir cualquier módulo de NEXUS-X.', parameters: { type: 'object', properties: { view: { type: 'string', enum: ['dashboard', 'inventory', 'research', 'experiments', 'ai', 'qr', 'lens', 'documents', 'reports', 'settings'] } }, required: ['view'] } },
       { name: 'search_inventory', description: 'Buscar sustancias, materiales, fórmulas, IDs o ubicaciones en el inventario local.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
       { name: 'open_item', description: 'Buscar y abrir una ficha del inventario.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
       { name: 'search_documents', description: 'Buscar en documentos indexados.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
@@ -559,6 +559,7 @@
       { name: 'open_calendar', description: 'Abrir calendario.', parameters: { type: 'object', properties: {}, required: [] } },
       { name: 'create_calendar_event', description: 'Crear evento local.', parameters: { type: 'object', properties: { date: { type: 'string', description: 'YYYY-MM-DD' }, text: { type: 'string' } }, required: ['date', 'text'] } },
       { name: 'create_note', description: 'Guardar recordatorio o nota pendiente en almacenamiento local.', parameters: { type: 'object', properties: { text: { type: 'string' }, time: { type: 'string' } }, required: ['text'] } },
+      { name: 'generate_experiment', description: 'Generar propuesta de experimento docente cruzando el tema con el inventario real.', parameters: { type: 'object', properties: { topic: { type: 'string' }, level: { type: 'string' }, duration: { type: 'string' } }, required: ['topic'] } },
       { name: 'delete_calendar_event', description: 'Eliminar evento local por fecha y texto. Requiere confirm:true solo después de una confirmación explícita del usuario.', parameters: { type: 'object', properties: { date: { type: 'string' }, text: { type: 'string' }, confirm: { type: 'boolean' } }, required: ['date', 'text'] } },
       { name: 'sync_repository', description: 'Sincronizar repositorio configurado.', parameters: { type: 'object', properties: {}, required: [] } },
       { name: 'sync_drive', description: 'Sincronizar documentos locales con Google Drive (appDataFolder) si Internet está activado y la cuenta conectada.', parameters: { type: 'object', properties: {}, required: [] } },
@@ -705,6 +706,9 @@
       try {
         if (!['local', 'ui', 'voice'].includes(origin)) throw new Error('Los servicios externos no tienen permiso para ejecutar acciones locales.');
         const checked = validateAction(action);
+        if (ctx.canExecuteAction && !ctx.canExecuteAction(checked.action, checked)) {
+          throw new Error(`Permiso denegado para el rol actual (${ctx.getCurrentRole?.() || 'restringido'}).`);
+        }
         if (ACTION_PERMISSIONS.destructive.has(checked.action)) {
           if (checked.confirm !== true) throw new Error('Se necesita una orden explícita y confirmación antes de eliminar.');
           const hit = checked.action === 'delete_inventory_item' ? resolveUniqueInventoryHit(checked.query) : null;
@@ -741,8 +745,9 @@
       if (['get_inventory', 'get_documents', 'get_lens_context', 'get_activity', 'get_state', 'status', 'diagnostics'].includes(type)) return agentActionResult(action, { ok: true, data: nexusAgentToolResult(action) }, startedAt);
       if (type === 'open_view') {
         const v = norm(action.view || q);
-        if (!['dashboard', 'inventory', 'research', 'ai', 'qr', 'lens', 'documents', 'reports', 'settings'].includes(v)) return agentActionResult(action, { ok: false, error: 'Módulo desconocido' }, startedAt);
-        setView(v); if (speak) ctx.speakText('Módulo abierto.'); return agentActionResult(action, { ok: true, result: v }, startedAt);
+        if (!['dashboard', 'inventory', 'research', 'experiments', 'ai', 'qr', 'lens', 'documents', 'reports', 'settings'].includes(v)) return agentActionResult(action, { ok: false, error: 'Módulo desconocido' }, startedAt);
+        if (setView(v) === false) return agentActionResult(action, { ok: false, error: 'Acceso denegado para el rol actual' }, startedAt);
+        if (speak) ctx.speakText('Módulo abierto.'); return agentActionResult(action, { ok: true, result: v }, startedAt);
       }
       if (type === 'search_inventory') { const r = await showInventoryQuery(q, { speak: false }); if (speak) ctx.speakText(r.data?.results?.length ? `Encontré ${r.data.results.length} coincidencias en el inventario.` : 'No encontré coincidencias en el inventario.'); return agentActionResult(action, r, startedAt); }
       if (type === 'create_inventory_item') {
@@ -793,6 +798,11 @@
         const msg = `Anotado: ${text}${note.time ? ' (' + note.time + ')' : ''}.`;
         if (speak) ctx.speakText(msg);
         return agentActionResult(action, { ok: true, result: note }, startedAt);
+      }
+      if (type === 'generate_experiment') {
+        if (typeof ctx.generateExperiment !== 'function') return agentActionResult(action, { ok: false, error: 'Módulo de experimentos no disponible' }, startedAt);
+        const r = await ctx.generateExperiment({ topic: action.topic, level: action.level || '', duration: action.duration || '' });
+        return agentActionResult(action, r?.ok ? { ok: true, data: r.proposal } : { ok: false, error: r?.error || 'No se pudo generar el experimento' }, startedAt);
       }
       if (type === 'delete_calendar_event') { if (action.confirm !== true) return agentActionResult(action, { ok: false, error: 'Confirmación requerida para eliminar un evento.' }, startedAt); const date = String(action.date || ''), text = norm(action.text || ''), events = calendarEvents(), next = events.filter(e => !(e.date === date && norm(e.text) === text)); if (next.length === events.length) return agentActionResult(action, { ok: false, error: 'Evento no encontrado' }, startedAt); saveCalendarEvents(next); renderCalendar(); if (speak) ctx.speakText('Evento eliminado.'); return agentActionResult(action, { ok: true, result: { date, text: action.text } }, startedAt); }
       if (type === 'sync_repository') { const r = await ctx.syncRepository(); if (speak) ctx.speakText(r?.ok ? 'Sincronización completada.' : r?.indexed ? 'Sincronización parcial.' : 'No pude completar la sincronización.'); return agentActionResult(action, r || { ok: false, error: 'Sin resultado de sincronización' }, startedAt); }

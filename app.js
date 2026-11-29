@@ -165,6 +165,21 @@ const openRouterMod = globalThis.NexusOpenRouter?.createOpenRouterModule(ctx) ||
 ctx.openRouter = openRouterMod;
 Object.assign(ctx, openRouterMod);
 
+const rolesAuthMod = globalThis.NexusRolesAuth?.createRolesAuthModule(ctx) || {
+ initRolesAuth: () => {},
+ canAccessView: () => true,
+ canExecuteAction: () => true,
+ getCurrentRole: () => 'administrador'
+};
+ctx.rolesAuth = rolesAuthMod;
+Object.assign(ctx, rolesAuthMod);
+
+const experimentsMod = globalThis.NexusExperimentsTeacher?.createExperimentsTeacherModule(ctx) || {
+ initExperimentsUI: () => {}
+};
+ctx.experiments = experimentsMod;
+Object.assign(ctx, experimentsMod);
+
 const lensVoiceMod = globalThis.NexusLensVoice.createLensVoiceModule(ctx);
 Object.assign(ctx, lensVoiceMod);
 
@@ -231,7 +246,7 @@ async function collectDiagnostics() {
    else {
     const scope = new URL(registration?.scope || './', location.href);
     const name = 'nexus-x-shell:' + encodeURIComponent(scope.pathname) + ':' + APP_VERSION;
-    const required=['./','index.html','privacidad.html','app.js','config.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','inventory.json','catalogo_maestro.json','documents-manifest.json','document-worker.js','jszip.min.js','xlsx.full.min.js','jsQR.js','pdf.mjs','pdf.worker.mjs','core/security-ids.js','core/inventory-domain.js','core/calendar-domain.js','core/institutional-context.js','core/inventory-catalog.js','core/documents-qr.js','core/sync-outbox.js','core/sync-drive.js','core/ai-openrouter.js','core/lens-voice.js','core/hardware-panel.js','core/agent-calendar.js','offline/assets.js','offline/core.js','offline/knowledge.js','offline/voice-language.js','hardware/bridge.js','hardware/monitor.js','hardware/monitor-ui.js','offline/vision-worker.js','offline/ocr-worker.js','offline/audio-worklet.js','mascot/nexus-mascot.js','mascot/nexus-boot.js','mascot/nexus-boot-fallback.js','mascot/nexus-mascot.svg','mascot/nexus-mascota-3d.webp'];
+    const required=['./','index.html','privacidad.html','app.js','config.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','inventory.json','catalogo_maestro.json','documents-manifest.json','document-worker.js','jszip.min.js','xlsx.full.min.js','jsQR.js','pdf.mjs','pdf.worker.mjs','core/security-ids.js','core/inventory-domain.js','core/calendar-domain.js','core/institutional-context.js','core/inventory-catalog.js','core/documents-qr.js','core/sync-outbox.js','core/sync-drive.js','core/ai-openrouter.js','core/roles-auth.js','core/experiments-teacher.js','core/lens-voice.js','core/hardware-panel.js','core/agent-calendar.js','offline/assets.js','offline/core.js','offline/knowledge.js','offline/voice-language.js','hardware/bridge.js','hardware/monitor.js','hardware/monitor-ui.js','offline/vision-worker.js','offline/ocr-worker.js','offline/audio-worklet.js','mascot/nexus-mascot.js','mascot/nexus-boot.js','mascot/nexus-boot-fallback.js','mascot/nexus-mascot.svg','mascot/nexus-mascota-3d.webp'];
     const exists = (await caches.keys()).includes(name);
     const missing = [];
     if (exists) {
@@ -444,6 +459,8 @@ function bind() {
  ctx.initHardwarePanel();
  ctx.initDriveSyncUI();
  ctx.initOpenRouterUI();
+ ctx.initRolesAuth();
+ ctx.initExperimentsUI();
  window.addEventListener('beforeunload', () => {
   ctx.stopQr();
   ctx.stopLensCamera();

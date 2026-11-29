@@ -307,12 +307,17 @@
     }
 
     function setView(name) {
+      if (ctx.canAccessView && !ctx.canAccessView(name)) {
+        toast('Acceso restringido: tu rol actual no tiene permiso para abrir esta sección.');
+        return false;
+      }
       state.view = name;
       $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
       $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === name));
       if (name === 'inventory') ctx.renderInventory?.();
       if (name === 'reports') ctx.renderReports?.();
       if (name === 'settings') ctx.renderDiagnostics?.();
+      return true;
     }
 
     function bindCrossTabSync({ handleStorageChange, onDocumentsChanged }) {
