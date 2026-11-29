@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -730,4 +731,45 @@ test('7) Prueba de humo de arranque: cargar todos los scripts de index.html en D
   assert.ok(env.NexusSecurityIds?.escapeHtml, 'NexusSecurityIds debe estar inicializado');
   assert.ok(env.NexusInventoryCatalog?.createInventoryCatalogModule, 'NexusInventoryCatalog debe estar inicializado');
   assert.ok(env.NexusLensVoice?.createLensVoiceModule, 'NexusLensVoice debe estar inicializado');
+});
+
+test('8) Service Worker VERSION en sw.js debe coincidir exactamente con APP_VERSION en app.js', () => {
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const swMatch = swSrc.match(/const\s+VERSION\s*=\s*'([^']+)'/);
+  const appMatch = appSrc.match(/const\s+APP_VERSION\s*=\s*'([^']+)'/);
+  assert.ok(swMatch, 'sw.js debe declarar VERSION');
+  assert.ok(appMatch, 'app.js debe declarar APP_VERSION');
+  assert.equal(swMatch[1], appMatch[1], `VERSION en sw.js (${swMatch[1]}) difiere de APP_VERSION en app.js (${appMatch[1]})`);
+});
+
+test('9) Hash SHA-256 de recursos CORE exige subir VERSION en sw.js cuando cambia cualquier archivo precacheado', () => {
+  /* Cómo actualizar este test tras modificar cualquier recurso listado en CORE:
+   * 1. Incrementar VERSION en sw.js y APP_VERSION en app.js al mismo valor nuevo.
+   * 2. Recalcular el hash ejecutando desde la raíz del repo:
+   *    node -e "const fs=require('fs'),c=require('crypto'),sw=fs.readFileSync('sw.js','utf8'),core=[...sw.match(/const CORE=\\[([\\s\\S]*?)\\];/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).filter(p=>p!=='./');const h=c.createHash('sha256');for(const r of core){h.update(r+'\\n');h.update(fs.readFileSync(r.replace(/^\\.\\//,'')));}console.log(h.digest('hex'));"
+   * 3. Actualizar EXPECTED_SW_VERSION y EXPECTED_CORE_SHA256 abajo.
+   */
+  const EXPECTED_SW_VERSION = '2026.11.29-hardening-v3';
+  const EXPECTED_CORE_SHA256 = 'edf9b0fe7ae7a55e0bceb62364d49ff19bb986ee267de13c4675bb011d6f5616';
+
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const swMatch = swSrc.match(/const\s+VERSION\s*=\s*'([^']+)'/);
+  assert.ok(swMatch, 'sw.js debe declarar VERSION');
+  assert.equal(swMatch[1], EXPECTED_SW_VERSION, 'VERSION en sw.js cambió sin actualizar EXPECTED_SW_VERSION y EXPECTED_CORE_SHA256');
+
+  const coreMatch = swSrc.match(/const CORE=\[([\s\S]*?)\];/);
+  assert.ok(coreMatch, 'sw.js debe declarar CORE');
+  const coreFiles = [...coreMatch[1].matchAll(/'([^']+)'/g)].map(m => m[1]).filter(p => p !== './');
+  const hasher = crypto.createHash('sha256');
+  for (const rel of coreFiles) {
+    hasher.update(rel + '\n');
+    hasher.update(fs.readFileSync(path.join(ROOT, rel.replace(/^\.\//, ''))));
+  }
+  const actualHash = hasher.digest('hex');
+  assert.equal(
+    actualHash,
+    EXPECTED_CORE_SHA256,
+    `Un archivo de CORE cambió sin incrementar VERSION en sw.js (actual=${actualHash}, esperado=${EXPECTED_CORE_SHA256}). Subí VERSION/APP_VERSION y actualizá EXPECTED_CORE_SHA256.`
+  );
 });
