@@ -1045,6 +1045,77 @@
     let voiceUtteranceId = 0;
     let voicePartialInterrupted = false;
     let voiceEchoUntil = 0;
+    const VOICE_NATIVE_CONSENT_KEY = 'nexus_voice_native_consent_session';
+    let voiceNativeSessionChoice = '';
+
+    function getNativeVoiceSessionChoice() {
+      if (voiceNativeSessionChoice) return voiceNativeSessionChoice;
+      try {
+        const saved = globalThis.sessionStorage?.getItem?.(VOICE_NATIVE_CONSENT_KEY) || '';
+        if (saved === 'allow' || saved === 'text-only') {
+          voiceNativeSessionChoice = saved;
+          return saved;
+        }
+      } catch {}
+      return '';
+    }
+
+    function setNativeVoiceSessionChoice(choice) {
+      voiceNativeSessionChoice = choice;
+      try {
+        if (choice) globalThis.sessionStorage?.setItem?.(VOICE_NATIVE_CONSENT_KEY, choice);
+        else globalThis.sessionStorage?.removeItem?.(VOICE_NATIVE_CONSENT_KEY);
+      } catch {}
+    }
+
+    function confirmNativeVoicePrivacy() {
+      // Si Internet está ON, no hace falta advertencia de modo offline.
+      if (state.web) return Promise.resolve(true);
+      const saved = getNativeVoiceSessionChoice();
+      if (saved === 'allow') return Promise.resolve(true);
+      if (saved === 'text-only') {
+        setView('ai');
+        $('#aiInput')?.focus?.();
+        return Promise.resolve(false);
+      }
+      const modal = $('#voicePrivacyModal');
+      const continueBtn = $('#voicePrivacyContinueBtn');
+      const textBtn = $('#voicePrivacyTextBtn');
+      const closeBtn = $('#voicePrivacyCloseBtn');
+      if (!modal || !continueBtn || !textBtn) {
+        return Promise.resolve(false);
+      }
+      return new Promise(resolve => {
+        let done = false;
+        const finish = (choice, allow) => {
+          if (done) return;
+          done = true;
+          DOM.removeEventListener?.('keydown', onKey);
+          continueBtn.onclick = null;
+          textBtn.onclick = null;
+          if (closeBtn) closeBtn.onclick = null;
+          if (choice) setNativeVoiceSessionChoice(choice);
+          hideModal('voicePrivacyModal');
+          if (!allow) {
+            setView('ai');
+            $('#aiInput')?.focus?.();
+          }
+          resolve(allow);
+        };
+        const onKey = e => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            finish('text-only', false);
+          }
+        };
+        continueBtn.onclick = () => finish('allow', true);
+        textBtn.onclick = () => finish('text-only', false);
+        if (closeBtn) closeBtn.onclick = () => finish('text-only', false);
+        DOM.addEventListener?.('keydown', onKey);
+        showModal('voicePrivacyModal');
+        textBtn.focus?.();
+      });
+    }
 
     function clearVoicePendingIntent({ keepAwaiting = false } = {}) {
       clearTimeout(voicePendingTimer);
@@ -1363,10 +1434,19 @@
       }
     }
 
-    async function startVoiceRecognition({ automatic = false } = {}) {
+    async function startVoiceRecognition({ automatic = false, preferNative = false } = {}) {
       if (voiceMonitoring) return true;
       const engine = globalThis.NexusOffline;
       if (!engine) { $('#voiceStatusText').textContent = 'Motor Vosk local no disponible. Recargá NEXUS.'; return false; }
+      const voiceCache = await engine.cacheStatus?.('voice').catch(() => ({ ready: false }));
+      const willUseNative = Boolean(preferNative || !voiceCache?.ready);
+      if (willUseNative && !state.web) {
+        const allowed = await confirmNativeVoicePrivacy();
+        if (!allowed) {
+          if ($('#voiceStatusText')) $('#voiceStatusText').textContent = 'Modo texto 100 % local activo (micrófono no iniciado).';
+          return false;
+        }
+      }
       const granted = await requestMicrophonePermission({ silent: automatic });
       if (!granted) return false;
       ++voiceSessionEpoch;
@@ -1374,7 +1454,7 @@
       voiceSpeaking = false;
       voicePartialInterrupted = false;
       try {
-        return await startOfflineVoice(engine, { forceWasm: true });
+        return await startOfflineVoice(engine, { forceWasm: !willUseNative });
       } catch (error) {
         voiceMonitoring = false;
         voiceListening = false;
@@ -1503,6 +1583,9 @@
       lensProviderChemicalClaim,
       buildNexusLensContext,
       isVoiceMonitoring: () => voiceMonitoring,
+      confirmNativeVoicePrivacy,
+      getNativeVoiceSessionChoice,
+      setNativeVoiceSessionChoice,
       voiceRuntimeStatus,
       scheduleVoiceEngineAlignment,
       startVoiceRecognition,
