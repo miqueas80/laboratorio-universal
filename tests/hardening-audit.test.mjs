@@ -458,56 +458,108 @@ test('4) Comportamiento XSS en DOM: sustancia, nota, IA, archivo, web y OCR/QR n
   assertNoExecutableNodes($('#lensEvidence').innerHTML, 'lensEvidence');
 });
 
-test('5) Aviso modal de privacidad de voz con Internet OFF y persistencia solo por sesión', async () => {
-  const sessionStorage = makeStorage();
-  const env = loadEnv(['core/security-ids.js', 'core/inventory-domain.js', 'core/calendar-domain.js', 'core/lens-voice.js'], { sessionStorage });
+test('5) Privacidad de voz: modelo local sin aviso, nativo con Internet OFF muestra modal antes de iniciar y texto local bloquea SpeechRecognition', async () => {
+  function createVoiceScenario(localModelReady) {
+    const sessionStorage = makeStorage();
+    let voiceStarts = [];
+    const mockOffline = {
+      cacheStatus: async () => ({ ready: localModelReady }),
+      createVoice: () => ({
+        start: async opts => { voiceStarts.push({ forceWasm: Boolean(opts?.forceWasm) }); },
+        stop() {}
+      })
+    };
+    const env = loadEnv(['core/security-ids.js', 'core/inventory-domain.js', 'core/calendar-domain.js', 'core/lens-voice.js'], {
+      sessionStorage,
+      NexusOffline: mockOffline,
+      navigator: {
+        onLine: false,
+        mediaDevices: {
+          getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] })
+        }
+      }
+    });
 
-  let modalOpen = false;
-  const continueBtn = { onclick: null, focus() {} };
-  const textBtn = { onclick: null, focus() {} };
-  const closeBtn = { onclick: null };
-  const aiInput = { focused: false, focus() { this.focused = true; } };
-  const state = { view: 'dashboard', web: false, inventory: [], catalog: [], docs: [], activity: [] };
+    let modalOpens = 0;
+    let modalOpen = false;
+    const continueBtn = { onclick: null, focus() {} };
+    const textBtn = { onclick: null, focus() {} };
+    const closeBtn = { onclick: null };
+    const aiInput = { focused: false, focus() { this.focused = true; } };
+    const voiceStatusText = { textContent: '' };
+    const voiceToggleBtn = { textContent: '' };
+    const state = { view: 'dashboard', web: false, inventory: [], catalog: [], docs: [], activity: [] };
 
-  const ctx = {
-    DOM: { addEventListener() {}, removeEventListener() {}, createElement: () => ({}) },
-    $: sel => ({
-      '#voicePrivacyModal': {},
-      '#voicePrivacyContinueBtn': continueBtn,
-      '#voicePrivacyTextBtn': textBtn,
-      '#voicePrivacyCloseBtn': closeBtn,
-      '#aiInput': aiInput
-    }[sel] || null),
-    $$: () => [],
-    location: env.location,
-    navigator: { onLine: false },
-    state,
-    health: { errors: [] },
-    readJsonStorage: (_k, d) => d,
-    writeStorage() {},
-    toast() {},
-    showModal() { modalOpen = true; },
-    hideModal() { modalOpen = false; },
-    saveActivity() {},
-    fetchTimeout: async () => {},
-    setView(v) { state.view = v; }
-  };
+    const ctx = {
+      DOM: { addEventListener() {}, removeEventListener() {}, createElement: () => ({}) },
+      $: sel => ({
+        '#voicePrivacyModal': {},
+        '#voicePrivacyContinueBtn': continueBtn,
+        '#voicePrivacyTextBtn': textBtn,
+        '#voicePrivacyCloseBtn': closeBtn,
+        '#aiInput': aiInput,
+        '#voiceStatusText': voiceStatusText,
+        '#voiceToggleBtn': voiceToggleBtn
+      }[sel] || null),
+      $$: () => [],
+      location: env.location,
+      navigator: env.navigator,
+      state,
+      health: { errors: [] },
+      readJsonStorage: (_k, d) => d,
+      writeStorage() {},
+      removeStorage() {},
+      toast() {},
+      showModal() { modalOpen = true; modalOpens++; },
+      hideModal() { modalOpen = false; },
+      saveActivity() {},
+      fetchTimeout: async () => {},
+      setView(v) { state.view = v; }
+    };
 
-  const lv = env.NexusLensVoice.createLensVoiceModule(ctx);
+    return {
+      lv: env.NexusLensVoice.createLensVoiceModule(ctx),
+      continueBtn,
+      textBtn,
+      aiInput,
+      sessionStorage,
+      getModalOpen: () => modalOpen,
+      getModalOpens: () => modalOpens,
+      getVoiceStarts: () => voiceStarts
+    };
+  }
 
-  // Internet OFF -> abre modal; usuario elige "Usar texto 100 % local"
-  const p1 = lv.confirmNativeVoicePrivacy();
-  assert.equal(modalOpen, true);
-  textBtn.onclick();
-  assert.equal(await p1, false);
-  assert.equal(modalOpen, false);
-  assert.equal(aiInput.focused, true);
-  assert.equal(sessionStorage.getItem('nexus_voice_native_consent_session'), 'text-only');
+  // Caso A: modelo local de offline/v1/ preparado -> NO muestra modal y arranca en modo WASM local
+  const localCase = createVoiceScenario(true);
+  const okLocal = await localCase.lv.startVoiceRecognition();
+  assert.equal(okLocal, true);
+  assert.equal(localCase.getModalOpens(), 0, 'Con modelo local listo no debe mostrarse aviso');
+  assert.deepEqual(localCase.getVoiceStarts(), [{ forceWasm: true }]);
 
-  // En la misma sesión no vuelve a abrir el modal
-  const r2 = await lv.confirmNativeVoicePrivacy();
-  assert.equal(r2, false);
-  assert.equal(modalOpen, false);
+  // Caso B: sin modelo local + Internet OFF -> muestra modal ANTES de iniciar reconocimiento; elegir texto local NO inicia reconocimiento
+  const textCase = createVoiceScenario(false);
+  const pText = textCase.lv.startVoiceRecognition();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(textCase.getModalOpen(), true, 'Debe abrir el modal antes de iniciar reconocimiento nativo');
+  assert.equal(textCase.getVoiceStarts().length, 0, 'No debe iniciar reconocimiento antes de confirmar');
+  textCase.textBtn.onclick();
+  assert.equal(await pText, false);
+  assert.equal(textCase.getVoiceStarts().length, 0, 'Al elegir texto local no debe iniciar SpeechRecognition');
+  assert.equal(textCase.aiInput.focused, true);
+  assert.equal(textCase.sessionStorage.getItem('nexus_voice_native_consent_session'), 'text-only');
+
+  // Caso C: sin modelo local + Internet OFF -> elegir "Continuar con reconocimiento del navegador" inicia una vez y no reabre en la sesión
+  const allowCase = createVoiceScenario(false);
+  const pAllow = allowCase.lv.startVoiceRecognition();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(allowCase.getModalOpen(), true);
+  allowCase.continueBtn.onclick();
+  assert.equal(await pAllow, true);
+  assert.deepEqual(allowCase.getVoiceStarts(), [{ forceWasm: false }]);
+  assert.equal(allowCase.sessionStorage.getItem('nexus_voice_native_consent_session'), 'allow');
+  allowCase.lv.stopVoiceRecognition();
+  assert.equal(await allowCase.lv.startVoiceRecognition(), true);
+  assert.equal(allowCase.getModalOpens(), 1, 'No debe volver a mostrar el aviso en la misma sesión');
 });
 
 test('6) Service Worker: existencia física de CORE y comportamiento real de fetch offline / NetworkOnly', async () => {
