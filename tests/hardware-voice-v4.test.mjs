@@ -644,7 +644,7 @@ test('Voz natural es-AR: recordatorios/notas locales, voseo argentino y derivaci
   assert.equal(t3.actions[0]?.name, 'create_note');
   assert.match(t3.answer, /Anotado: llamar al proveedor/i);
 
-  const t4 = await agent.nexusAgentTurn('Nexus, guardá calibrar pHmetro', { speak: false, localOnly: true, allowOpenRouterChat: true });
+  const t4 = await agent.nexusAgentTurn('Nexus, guardá nota calibrar pHmetro', { speak: false, localOnly: true, allowOpenRouterChat: true });
   assert.equal(t4.actions[0]?.name, 'create_note');
   assert.equal(agent.localNotes().length, 4);
 

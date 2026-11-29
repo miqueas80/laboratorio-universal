@@ -295,14 +295,22 @@
         .trim();
     }
 
+    /* Orden de prioridad de intenciones de voz en NEXUS-X:
+     * 1) Acciones contextuales de cámara (Lens/QR), navegación directa e investigación documental.
+     * 2) Notas y recordatorios con disparadores explícitos (recuérdame, recordame, haceme acordar,
+     *    anotá, guardá nota, guardá que) — evita capturar movimientos físicos ("guardá el ácido en el armario").
+     * 3) Calendario natural con fecha explícita.
+     * 4) Lenguaje natural v4 (sensores y focos ESP32 BLE) y negaciones.
+     * 5) Herramientas del sistema: Drive, modo Internet (solo si menciona internet/web/red/conexión), exportaciones.
+     * 6) Fallback conversacional hacia NEXUS IA (OpenRouter o motor local). */
     function parseVoiceReminderOrNote(raw) {
       const cleaned = stripWakePreservingText(raw);
       if (!cleaned) return null;
-      const m = cleaned.match(/^(?:recu[eé]rdame|recordame|record[aá]me|haceme\s+acordar(?:\s+(?:de|que))?|hazme\s+acordar(?:\s+(?:de|que))?|anotame|anot[aá]|anotar|guardame|guard[aá]|guardar(?:\s+(?:como\s+)?(?:una\s+)?nota)?)\s+(.+)$/i);
+      // Solo disparadores explícitos de nota/recordatorio; "guardá <objeto> en <lugar>" NO crea nota.
+      const m = cleaned.match(/^(?:recu[eé]rdame|recordame|record[aá]me|haceme\s+acordar(?:\s+(?:de|que))?|hazme\s+acordar(?:\s+(?:de|que))?|anotame|anot[aá]|anotar|guard[aá]\s+(?:una\s+)?nota(?:\s+(?:de|que))?|guardar\s+(?:una\s+)?nota(?:\s+(?:de|que))?|guard[aá]\s+que|guardar\s+que)\s+(.+)$/i);
       if (!m) return null;
       let body = m[1].trim().replace(/^(?:que\s+|de\s+)/i, '').trim();
       if (!body) return null;
-      // Extraer fecha natural y hora relativa si fueron mencionadas
       const date = root.NexusCalendarDomain?.resolveNaturalCalendarDate?.(body) || '';
       const timeMatch = body.match(/\ba\s+las\s+(\d{1,2}(?::\d{2})?(?:\s*(?:hs|horas|am|pm))?)\b/i);
       const time = timeMatch ? timeMatch[1].trim() : '';
@@ -421,8 +429,9 @@
       if (/^(?:sincroniza|sincronizar|actualiza|actualizar)\s+(?:el\s+)?repositorio/.test(n)) return { action: 'sync_repository' };
       if (/^(?:exporta|exportar|descarga|descargar)\s+(?:el\s+)?inventario/.test(n)) return { action: 'export_inventory' };
       if (/^(?:exporta|exportar|descarga|descargar)\s+(?:el\s+)?(?:informe|reporte)/.test(n)) return { action: 'export_report' };
-      if (/\b(?:desactiva|desactivar|apaga|apagar|desconecta|desconectar|corta|cortar)\s+(?:(?:el\s+)?modo\s+|el\s+|la\s+)?(?:internet|web)\b/.test(n) || /^(?:modo\s+)?(?:internet|web)\s+off$/.test(n)) return { action: 'toggle_web', enabled: false };
-      if (/\b(?:activa|activar|enciende|encender|encende|prende|prender|habilita|habilitar|conecta|conectar)\s+(?:(?:el\s+)?modo\s+|el\s+|la\s+)?(?:internet|web)\b/.test(n) || /^(?:modo\s+)?(?:internet|web)\s+on$/.test(n)) return { action: 'toggle_web', enabled: true };
+      // Red/Internet: "apagar/activar" solo afecta el modo Internet si menciona explícitamente internet, web, red o conexión.
+      if (/\b(?:desactiva|desactivar|apaga|apagar|desconecta|desconectar|corta|cortar)\s+(?:(?:el\s+)?modo\s+|el\s+|la\s+)?(?:internet|web|red|conexion)\b/.test(n) || /^(?:modo\s+)?(?:internet|web|red|conexion)\s+off$/.test(n)) return { action: 'toggle_web', enabled: false };
+      if (/\b(?:activa|activar|enciende|encender|encende|prende|prender|habilita|habilitar|conecta|conectar)\s+(?:(?:el\s+)?modo\s+|el\s+|la\s+)?(?:internet|web|red|conexion)\b/.test(n) || /^(?:modo\s+)?(?:internet|web|red|conexion)\s+on$/.test(n)) return { action: 'toggle_web', enabled: true };
       if (/^(?:estado|diagnostico|integridad)$/.test(n)) return { action: 'status' };
       if (/^(?:inicia|iniciar|empieza|enciende|prende|abrir|abre)\s+(?:la\s+)?(?:camara|scanner|escaner)$/.test(n)) return { action: 'start_camera' };
       if (/^(?:deten|detene|detener|apaga|apagar|cerrar|cerra|cierra|para|parar)\s+(?:la\s+)?(?:camara|scanner|escaner)$/.test(n)) return { action: 'stop_camera' };
