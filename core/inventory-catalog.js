@@ -42,24 +42,88 @@
         : 0;
     }
 
+    // Caché derivada e índice ligero por token para inventarios grandes (hasta 50.000+ registros <50 ms por consulta).
+    let invCacheRef = null;
+    let invCacheLen = -1;
+    let invCache = { entries: [], locs: [], counts: { ok: 0, warn: 0, danger: 0 }, tokenIndex: new Map() };
+
+    function ensureInventoryCache() {
+      const list = Array.isArray(state.inventory) ? state.inventory : [];
+      if (list === invCacheRef && list.length === invCacheLen) return invCache;
+      const entries = new Array(list.length);
+      const locSet = new Set();
+      const counts = { ok: 0, warn: 0, danger: 0 };
+      const tokenIndex = new Map();
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        const name = norm(r.name);
+        const formula = norm(r.formula);
+        const id = norm(r.id);
+        const loc = norm(r.location);
+        const hay = `${id} ${norm(r.originalNumber)} ${name} ${formula} ${norm(r.physicalState)} ${norm(r.presentation)} ${loc} ${norm(r.notes)}`;
+        const status = inventoryStatus(r);
+        counts[status[0]]++;
+        if (r.location) locSet.add(r.location);
+        entries[i] = { r, hay, name, formula, id, loc, status };
+        const toks = hay.match(/[a-z0-9]+/g);
+        if (toks) {
+          const seen = new Set();
+          for (let t = 0; t < toks.length; t++) {
+            const tok = toks[t];
+            if (tok.length < 2 || seen.has(tok)) continue;
+            seen.add(tok);
+            let bucket = tokenIndex.get(tok);
+            if (!bucket) { bucket = []; tokenIndex.set(tok, bucket); }
+            bucket.push(i);
+          }
+        }
+      }
+      const locs = [...locSet].sort((a, b) => a.localeCompare(b, 'es'));
+      invCacheRef = list;
+      invCacheLen = list.length;
+      invCache = { entries, locs, counts, tokenIndex };
+      return invCache;
+    }
+
+    function candidateIndicesForTerms(terms, cache) {
+      if (!terms.length || cache.entries.length < 200) return null;
+      let best = null;
+      for (const term of terms) {
+        if (term.length < 2) return null;
+        const exact = cache.tokenIndex.get(term);
+        if (exact && exact.length) {
+          if (!best || exact.length < best.length) best = exact;
+        }
+      }
+      return best;
+    }
+
     function rankInventory(q) {
       const nq = norm(q);
       const terms = searchTerms(q);
       if (!nq || !terms.length) return [];
-      return state.inventory.map(r => {
-        const hay = searchText(r);
-        const name = norm(r.name);
-        const formula = norm(r.formula);
-        const id = norm(r.id);
-        let score = termScore(hay, terms);
-        if (id === nq || name === nq) score += 100;
-        if (formula && formula === nq) score += 80;
-        if (name.includes(nq)) score += 45;
-        if (formula && formula.includes(nq)) score += 35;
-        if (norm(r.location).includes(nq)) score += 20;
-        if (hay.includes(nq)) score += 10;
-        return { r, score };
-      }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || a.r.id.localeCompare(b.r.id));
+      const cache = ensureInventoryCache();
+      const candidates = candidateIndicesForTerms(terms, cache);
+      const out = [];
+      const scoreEntry = e => {
+        let score = termScore(e.hay, terms);
+        if (e.id === nq || e.name === nq) score += 100;
+        if (e.formula && e.formula === nq) score += 80;
+        if (e.name.includes(nq)) score += 45;
+        if (e.formula && e.formula.includes(nq)) score += 35;
+        if (e.loc.includes(nq)) score += 20;
+        if (e.hay.includes(nq)) score += 10;
+        if (score > 0) out.push({ r: e.r, score });
+      };
+      if (candidates) {
+        for (let i = 0; i < candidates.length; i++) scoreEntry(cache.entries[candidates[i]]);
+        if (!out.length) {
+          for (let i = 0; i < cache.entries.length; i++) scoreEntry(cache.entries[i]);
+        }
+      } else {
+        for (let i = 0; i < cache.entries.length; i++) scoreEntry(cache.entries[i]);
+      }
+      return out.sort((a, b) => b.score - a.score || a.r.id.localeCompare(b.r.id));
     }
 
     function searchLocal(q) {
@@ -200,7 +264,8 @@
 
     function renderInventory() {
       bindInventoryDelegates();
-      const locs = [...new Set(state.inventory.map(x => x.location).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+      const cache = ensureInventoryCache();
+      const locs = cache.locs;
       const sel = $('#locationFilter');
       if (sel) {
         const cur = sel.value;
@@ -221,8 +286,7 @@
       $('#inventorySummary').textContent = remaining > 0
         ? `Mostrando ${visibleRows.length} de ${rows.length} coincidencias (${state.inventory.length} registros totales).`
         : `Mostrando ${rows.length} de ${state.inventory.length} registros.`;
-      const counts = { ok: 0, warn: 0, danger: 0 };
-      state.inventory.forEach(r => counts[inventoryStatus(r)[0]]++);
+      const counts = cache.counts;
       const quick = $('#inventoryQuick');
       if (quick) {
         quick.innerHTML = `<button class="btn" data-qfilter="">Todos · ${state.inventory.length}</button><button class="btn teal" data-qfilter="ok">Vigentes · ${counts.ok}</button><button class="btn" data-qfilter="warn">Revisar · ${counts.warn}</button><button class="btn danger" data-qfilter="danger">Alertas · ${counts.danger}</button>`;

@@ -392,7 +392,7 @@ function bind() {
  let inventorySearchTimer = null;
  $('#inventorySearch').oninput = () => {
   clearTimeout(inventorySearchTimer);
-  inventorySearchTimer = setTimeout(() => ctx.renderInventory(), 120);
+  inventorySearchTimer = setTimeout(() => ctx.renderInventory(), 180);
  };
  $('#locationFilter').onchange = ctx.renderInventory;
  $('#statusFilter').onchange = ctx.renderInventory;
