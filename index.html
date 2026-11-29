@@ -166,7 +166,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #157d93;outline-offset:3p
 <header class="topbar">
   <div class="brand"><div class="brand-mark">N</div><div><div class="brand-name">NEXUS-X</div><div class="brand-sub">Gestión de Laboratorio Integral</div></div></div>
   <div class="top-search"><input id="globalSearch" placeholder="Buscar en NEXUS-X…" autocomplete="off"><button id="globalSearchBtn" title="Buscar">⌕</button></div>
-  <div class="top-actions"><span id="networkStatus" class="system-pill"><span class="status-dot"></span>Local</span><button id="driveCloudIndicator" class="drive-cloud-btn" type="button" data-sync-state="disconnected" title="Google Drive sin conectar" aria-label="Estado de sincronización en Google Drive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg><span class="drive-cloud-dot"></span><span id="driveCloudCount" class="drive-cloud-count" hidden></span></button><button id="commandBtn" title="Paleta de comandos">⌘</button><button id="webToggle" title="Activar búsqueda de Internet">🌐 Internet: OFF</button><button id="settingsBtn">⚙</button><button id="authUserBtn" class="user" type="button" title="Cambiar sesión o rol" style="background:#ffffff18;color:#fff;border-radius:999px;padding:4px 10px 4px 5px"><div class="avatar" id="authUserAvatar">AD</div><span id="authUserName">Administrador</span><span id="authUserRole" class="badge" style="background:#ffffff24;color:#e8fbff">Administrador</span></button></div>
+  <div class="top-actions"><span id="networkStatus" class="system-pill"><span class="status-dot"></span>Local</span><button id="driveCloudIndicator" class="drive-cloud-btn" type="button" data-sync-state="disconnected" title="Google Drive sin conectar" aria-label="Estado de sincronización en Google Drive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg><span class="drive-cloud-dot"></span><span id="driveCloudCount" class="drive-cloud-count" hidden></span></button><button id="commandBtn" title="Paleta de comandos">⌘</button><button id="webToggle" title="Activar búsqueda de Internet">🌐 Internet: OFF</button><button id="settingsBtn">⚙</button><div class="user"><div class="avatar">NX</div><span>Operador</span></div></div>
 </header>
 <aside class="sidebar">
   <button class="nav-btn active" data-view="dashboard"><span>⌂</span><span>Inicio</span></button>
@@ -207,7 +207,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #157d93;outline-offset:3p
   <div class="card"><div class="search-row"><input id="researchInput" placeholder="Ej.: nombre, código o ubicación del material…"><button class="btn primary" id="researchBtn">Investigar</button></div><div class="toolbar" style="margin:10px 0"><button class="btn teal research-tab active" data-tab="answer">Respuesta</button><button class="btn research-tab" data-tab="evidence">Laboratorio de evidencia</button><button class="btn research-tab" data-tab="claims">Claims</button><button class="btn research-tab" data-tab="graph">Grafo</button><button class="btn research-tab" data-tab="audit">Auditoría</button></div><div id="researchLocal" class="notice">Escribí una consulta para buscar en el inventario local.</div><div id="researchResults"></div><div id="evidenceLab" class="section"></div><div id="claimsLab" class="section"></div><div id="graphLab" class="section"></div><div id="auditLab" class="section"></div><div class="section"><label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="adversarial"> Buscar evidencia adversarial / posibles contradicciones</label></div><div id="webResults" class="section"></div><div id="researchHistory" class="section"></div></div>
 </section>
 <section id="view-experiments" class="view">
-  <div class="page-head"><div><h1>Generador de Experimentos</h1><p>Módulo exclusivo para docentes: cruza tu tema curricular con los materiales reales del inventario y OpenRouter.</p></div></div>
+  <div class="page-head"><div><h1>Generador de Experimentos</h1><p>Cruza tu tema curricular con los materiales reales del inventario y OpenRouter, con respaldo offline automático.</p></div></div>
   <div class="card">
     <div class="form-grid">
       <div class="field wide"><label for="experimentTopic">Tema o contenido curricular</label><input id="experimentTopic" placeholder="Ej.: reacciones ácido-base, palancas y equilibrio, conductividad eléctrica…"></div>
@@ -467,20 +467,6 @@ button:focus-visible,a:focus-visible{outline:3px solid #157d93;outline-offset:3p
     <button class="btn teal" id="openrouterTestBtn" type="button" hidden>Probar consulta</button>
     <button class="btn danger" id="openrouterDisconnectBtn" type="button" hidden>Desconectar</button>
   </div>
-</div>
-
-<!-- GESTIÓN DE USUARIOS Y ROLES (SOLO ADMINISTRADOR) -->
-<div class="card section" id="usersAdminCard">
-  <h2>Usuarios y roles locales</h2>
-  <p class="muted">Administrá las cuentas locales (<code>alumno</code>, <code>docente</code>, <code>administrador</code>). Las contraseñas se almacenan únicamente con hash <code>PBKDF2-SHA256</code> y salt aleatorio.</p>
-  <div class="form-grid section">
-    <div class="field"><label for="adminNewUsername">Usuario</label><input id="adminNewUsername" placeholder="Ej.: profe.quimica" autocomplete="off"></div>
-    <div class="field"><label for="adminNewDisplayName">Nombre visible</label><input id="adminNewDisplayName" placeholder="Ej.: Prof. Laura Gómez" autocomplete="off"></div>
-    <div class="field"><label for="adminNewRole">Rol</label><select id="adminNewRole"><option value="alumno">Alumno</option><option value="docente">Docente</option><option value="administrador">Administrador</option></select></div>
-    <div class="field"><label for="adminNewPassword">Contraseña (mín. 4 caracteres)</label><input id="adminNewPassword" type="password" autocomplete="new-password"></div>
-  </div>
-  <div class="toolbar section"><button class="btn primary" id="adminCreateUserBtn" type="button">＋ Crear usuario</button></div>
-  <div id="usersAdminList" class="section"></div>
 </div> 
 
     
@@ -498,7 +484,6 @@ button:focus-visible,a:focus-visible{outline:3px solid #157d93;outline-offset:3p
 <div id="documentInputWrap" style="display:none"><input id="documentInput" type="file" accept=".pdf,.docx,.xlsx,.xls"></div>
 <div id="toast" class="toast"></div>
 <div id="commandModal" class="modal-backdrop"><div class="modal" style="max-width:620px"><div class="modal-head"><h2>Paleta de comandos</h2><button class="close" data-close="commandModal">Cerrar</button></div><div class="notice">Atajo: <span class="kbd">Ctrl/⌘ K</span> · Ejecutá acciones sin navegar por los menús.</div><div id="commandList" class="command-list section"></div></div></div>
-<div id="authModal" class="modal-backdrop"><div class="modal" style="max-width:480px"><div class="modal-head"><h2>Acceso por roles · NEXUS-X</h2><button class="close" data-close="authModal">Cerrar</button></div><div id="authCurrentSession" class="notice"></div><div class="form-grid section"><div class="field wide"><label for="authUsername">Usuario</label><input id="authUsername" placeholder="admin / docente / alumno" autocomplete="username"></div><div class="field wide"><label for="authPassword">Contraseña</label><input id="authPassword" type="password" autocomplete="current-password"></div></div><div id="authLoginError" class="notice error section" hidden></div><div class="toolbar section"><button class="btn primary" id="authLoginBtn" type="button">Iniciar / cambiar sesión</button></div><p class="footer-note">Cuentas iniciales locales (editables por el administrador en Ajustes): <code>admin / admin123</code> · <code>docente / docente123</code> · <code>alumno / alumno123</code>.</p></div></div>
 <script src="offline/assets.js" defer></script>
 <script src="offline/core.js" defer></script>
 <script src="offline/knowledge.js" defer></script>
@@ -515,7 +500,6 @@ button:focus-visible,a:focus-visible{outline:3px solid #157d93;outline-offset:3p
 <script src="core/sync-outbox.js" defer></script>
 <script src="core/sync-drive.js" defer></script>
 <script src="core/ai-openrouter.js" defer></script>
-<script src="core/roles-auth.js" defer></script>
 <script src="core/experiments-teacher.js" defer></script>
 <script src="core/lens-voice.js" defer></script>
 <script src="core/hardware-panel.js" defer></script>

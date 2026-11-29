@@ -1,4 +1,4 @@
-/* NEXUS-X · Módulo exclusivo para docentes: Generador de Experimentos con Inventario + OpenRouter.
+/* NEXUS-X · Generador de Experimentos con Inventario + OpenRouter.
  * Cruza el tema ingresado con el inventario real y documentos indexados; fallback offline transparente. */
 (function (root) {
   'use strict';
@@ -124,9 +124,6 @@
     let busy = false;
 
     async function generateExperiment({ topic, level = '', duration = '', angle = '' } = {}) {
-      if (ctx.canExecuteAction && !ctx.canExecuteAction('generate_experiment')) {
-        return { ok: false, forbidden: true, error: 'El Generador de Experimentos es exclusivo para docentes y administradores.' };
-      }
       const cleanTopic = String(topic || '').trim();
       if (!cleanTopic) return { ok: false, error: 'Ingresá un tema o contenido para generar el experimento.' };
 
