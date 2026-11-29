@@ -750,8 +750,8 @@ test('9) Hash SHA-256 de recursos CORE exige subir VERSION en sw.js cuando cambi
    *    node -e "const fs=require('fs'),c=require('crypto'),sw=fs.readFileSync('sw.js','utf8'),core=[...sw.match(/const CORE=\\[([\\s\\S]*?)\\];/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).filter(p=>p!=='./');const h=c.createHash('sha256');for(const r of core){h.update(r+'\\n');h.update(fs.readFileSync(r.replace(/^\\.\\//,'')));}console.log(h.digest('hex'));"
    * 3. Actualizar EXPECTED_SW_VERSION y EXPECTED_CORE_SHA256 abajo.
    */
-  const EXPECTED_SW_VERSION = '2026.11.29-hardening-v3';
-  const EXPECTED_CORE_SHA256 = 'edf9b0fe7ae7a55e0bceb62364d49ff19bb986ee267de13c4675bb011d6f5616';
+  const EXPECTED_SW_VERSION = '2026.11.29-hardening-v4';
+  const EXPECTED_CORE_SHA256 = '87c7bb3c64c2b3f4250bbeaf82bba4c0e251b686309c69c34366fcfa22c36945';
 
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const swMatch = swSrc.match(/const\s+VERSION\s*=\s*'([^']+)'/);
@@ -772,4 +772,22 @@ test('9) Hash SHA-256 de recursos CORE exige subir VERSION en sw.js cuando cambi
     EXPECTED_CORE_SHA256,
     `Un archivo de CORE cambió sin incrementar VERSION en sw.js (actual=${actualHash}, esperado=${EXPECTED_CORE_SHA256}). Subí VERSION/APP_VERSION y actualizá EXPECTED_CORE_SHA256.`
   );
+});
+
+test('10) Honestidad de privacidad en Ajustes y privacidad.html sobre almacenamiento de API Key en localStorage', () => {
+  const openRouterSrc = fs.readFileSync(path.join(ROOT, 'core/ai-openrouter.js'), 'utf8');
+  const usesLocalStorageForKey = /openrouter_api_key/.test(openRouterSrc) && /localStorage/.test(openRouterSrc);
+  assert.equal(usesLocalStorageForKey, true, 'core/ai-openrouter.js debe guardar openrouter_api_key en localStorage');
+
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const privacyHtml = fs.readFileSync(path.join(ROOT, 'privacidad.html'), 'utf8');
+  const settingsSection = indexHtml.match(/<section id="view-settings"[\s\S]*?<\/section>/)?.[0] || '';
+  assert.ok(settingsSection.length > 0, 'index.html debe contener #view-settings');
+
+  // No debe afirmar falsamente que la API Key nunca se guarda en el navegador ni citar Cloudflare inexistente
+  assert.doesNotMatch(settingsSection, /nunca\s+se\s+guarda/i, 'Ajustes no puede afirmar "nunca se guarda" mientras la clave viva en localStorage');
+  assert.doesNotMatch(privacyHtml, /nunca\s+se\s+guarda/i, 'privacidad.html no puede afirmar "nunca se guarda" mientras la clave viva en localStorage');
+  assert.doesNotMatch(indexHtml, /cloudflare/i, 'index.html no debe referenciar un Gateway de Cloudflare inexistente');
+  assert.match(settingsSection, /localStorage/i, 'Ajustes debe transparentar que la clave de OpenRouter se guarda en localStorage');
+  assert.match(privacyHtml, /openrouter_api_key/i, 'privacidad.html debe documentar la clave de OpenRouter y su borrado al desconectar');
 });

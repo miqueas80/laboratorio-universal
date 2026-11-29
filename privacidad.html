@@ -50,7 +50,7 @@ footer{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);display
 <main>
   <article class="card">
     <h1>Política de Privacidad — Laboratorio Universal</h1>
-    <p class="updated">Última actualización: 28 de noviembre de 2026</p>
+    <p class="updated">Última actualización: 29 de noviembre de 2026</p>
 
     <h2>1. Almacenamiento y uso de datos</h2>
     <p><strong>Laboratorio Universal (NEXUS-X)</strong> funciona bajo una arquitectura <em>local-first</em> (offline-first). Todos los documentos, índices de búsqueda, registros de inventario y configuraciones se almacenan y procesan localmente en el navegador del dispositivo del usuario (mediante IndexedDB y almacenamiento local aislado por ruta).</p>
@@ -61,7 +61,11 @@ footer{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);display
     <p>Cuando se habilita esta función, Laboratorio Universal solicita exclusivamente el permiso <code>https://www.googleapis.com/auth/drive.appdata</code> (junto con el perfil básico de cuenta para mostrar el correo conectado) para leer y escribir archivos únicamente dentro de la carpeta oculta y privada de la aplicación en el propio Google Drive del usuario.</p>
     <p>La aplicación no accede a otros archivos o carpetas personales de Google Drive, no comparte ni vende datos a terceros, y permite desconectar la cuenta en cualquier momento conservando intactos los datos locales en el dispositivo.</p>
 
-    <h2>3. Contacto</h2>
+    <h2>3. Proveedor opcional de IA (OpenRouter OAuth PKCE)</h2>
+    <p>De forma opcional, el usuario puede conectar su cuenta de OpenRouter mediante OAuth PKCE desde Ajustes. La clave de API obtenida (<code>openrouter_api_key</code>) se guarda localmente en este dispositivo (<code>localStorage</code>) para autenticar tus consultas y se elimina inmediatamente al tocar «Desconectar».</p>
+    <p>Solo se envían consultas o extractos a <code>https://openrouter.ai</code> cuando el modo Internet está activado y el usuario solicita explícitamente una consulta de IA; el modo local funciona sin esta conexión.</p>
+
+    <h2>4. Contacto</h2>
     <p>Para consultas sobre esta Política de Privacidad, el manejo de datos o solicitudes de eliminación de información, podés escribir a <a href="mailto:proyectomj11@gmail.com">proyectomj11@gmail.com</a>.</p>
 
     <footer>
