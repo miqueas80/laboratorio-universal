@@ -750,8 +750,8 @@ test('9) Hash SHA-256 de recursos CORE exige subir VERSION en sw.js cuando cambi
    *    node -e "const fs=require('fs'),c=require('crypto'),sw=fs.readFileSync('sw.js','utf8'),core=[...sw.match(/const CORE=\\[([\\s\\S]*?)\\];/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).filter(p=>p!=='./');const h=c.createHash('sha256');for(const r of core){h.update(r+'\\n');h.update(fs.readFileSync(r.replace(/^\\.\\//,'')));}console.log(h.digest('hex'));"
    * 3. Actualizar EXPECTED_SW_VERSION y EXPECTED_CORE_SHA256 abajo.
    */
-  const EXPECTED_SW_VERSION = '2026.11.29-hardening-v5';
-  const EXPECTED_CORE_SHA256 = 'ff27490e6af8d0daf7d17e21d0e6e5b4965319b7a60b6a4e8af4f10d62e0b5b8';
+  const EXPECTED_SW_VERSION = '2026.12.02-experiments-docs-v7';
+  const EXPECTED_CORE_SHA256 = '32591020b17514ed497b2bba848b168fbab80af9b9bda5370ec6f9f29b66a7d2';
 
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const swMatch = swSrc.match(/const\s+VERSION\s*=\s*'([^']+)'/);

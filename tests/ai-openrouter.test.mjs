@@ -179,6 +179,63 @@ test('askOpenRouter: consulta exitosa con openrouter/free y manejo de offline, 4
   assert.equal(mod.isOpenRouterConnected(), false);
 });
 
+test('askOpenRouter: reintenta automáticamente ante timeout o 503 y devuelve timedOut si agota intentos', async () => {
+  const OR = loadOpenRouter({ setTimeout, clearTimeout, AbortController });
+  const localStorage = makeStorage();
+  const sessionStorage = makeStorage();
+  localStorage.setItem('openrouter_api_key', 'sk-or-v1-retry');
+
+  let attempts = 0;
+  const mockFetch = async (_url, opts) => {
+    attempts++;
+    if (attempts === 1) {
+      return await new Promise((_resolve, reject) => {
+        opts.signal.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    }
+    return new Response(JSON.stringify({
+      model: 'openrouter/free',
+      choices: [{ message: { content: 'Recuperado en segundo intento.' } }]
+    }), { status: 200 });
+  };
+
+  const mod = OR.createOpenRouterModule({
+    location: { href: 'https://miqueas80.github.io/laboratorio-universal/' },
+    navigator: { onLine: true },
+    localStorage,
+    sessionStorage,
+    fetch: mockFetch
+  });
+
+  const recovered = await mod.askOpenRouter('Generar guía', { timeoutMs: 25, retries: 1 });
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.answer, 'Recuperado en segundo intento.');
+  assert.equal(attempts, 2);
+
+  // Si todos los intentos agotan el tiempo de espera, retorna timedOut: true
+  const alwaysSlowMod = OR.createOpenRouterModule({
+    location: { href: 'https://miqueas80.github.io/laboratorio-universal/' },
+    navigator: { onLine: true },
+    localStorage,
+    sessionStorage,
+    fetch: (_url, opts) => new Promise((_resolve, reject) => {
+      opts.signal.addEventListener('abort', () => {
+        const err = new Error('aborted');
+        err.name = 'AbortError';
+        reject(err);
+      });
+    })
+  });
+  const timedOut = await alwaysSlowMod.askOpenRouter('Generar guía', { timeoutMs: 15, retries: 1 });
+  assert.equal(timedOut.ok, false);
+  assert.equal(timedOut.timedOut, true);
+  assert.match(timedOut.error, /Tiempo de espera agotado/);
+});
+
 test('CSP y Service Worker: habilita https://openrouter.ai en connect-src y NetworkOnly en sw.js', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const cspMatch = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);

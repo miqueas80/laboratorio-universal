@@ -71,7 +71,7 @@
   <div class="card"><div class="search-row"><input id="researchInput" placeholder="Ej.: nombre, código o ubicación del material…"><button class="btn primary" id="researchBtn">Investigar</button></div><div class="toolbar my-10"><button class="btn teal research-tab active" data-tab="answer">Respuesta</button><button class="btn research-tab" data-tab="evidence">Laboratorio de evidencia</button><button class="btn research-tab" data-tab="claims">Claims</button><button class="btn research-tab" data-tab="graph">Grafo</button><button class="btn research-tab" data-tab="audit">Auditoría</button></div><div id="researchLocal" class="notice">Escribí una consulta para buscar en el inventario local.</div><div id="researchResults"></div><div id="evidenceLab" class="section"></div><div id="claimsLab" class="section"></div><div id="graphLab" class="section"></div><div id="auditLab" class="section"></div><div class="section"><label class="label-muted-sm"><input type="checkbox" id="adversarial"> Buscar evidencia adversarial / posibles contradicciones</label></div><div id="webResults" class="section"></div><div id="researchHistory" class="section"></div></div>
 </section>
 <section id="view-experiments" class="view">
-  <div class="page-head"><div><h1>Generador de Experimentos</h1><p>Cruza tu tema curricular con los materiales reales del inventario y OpenRouter, con respaldo offline automático.</p></div></div>
+  <div class="page-head"><div><h1>Generador de Experimentos</h1><p>Cruza tu tema curricular con el inventario local, los documentos cargados y OpenRouter, con respaldo offline automático.</p></div></div>
   <div class="card">
     <div class="form-grid">
       <div class="field wide"><label for="experimentTopic">Tema o contenido curricular</label><input id="experimentTopic" placeholder="Ej.: reacciones ácido-base, palancas y equilibrio, conductividad eléctrica…"></div>
@@ -80,7 +80,7 @@
     </div>
     <div class="toolbar section">
       <button class="btn primary" id="experimentGenerateBtn" type="button">🧪 Generar experimento</button>
-      <span id="experimentStatus" class="muted" role="status" aria-live="polite">Listo para cruzar con el inventario local.</span>
+      <span id="experimentStatus" class="muted" role="status" aria-live="polite">Listo para cruzar inventario local, documentos cargados y OpenRouter.</span>
     </div>
   </div>
   <div class="card section">

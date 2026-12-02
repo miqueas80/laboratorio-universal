@@ -247,7 +247,8 @@
       context = '',
       maxTokens = 1200,
       temperature = 0.2,
-      timeoutMs = 20000
+      timeoutMs = 45000,
+      retries = 1
     } = {}) {
       const q = String(prompt || '').trim();
       if (!q) return { ok: false, error: 'La consulta está vacía.' };
@@ -266,62 +267,76 @@
         : q.slice(0, 6000);
       messages.push({ role: 'user', content: userContent });
 
-      const controller = typeof AbortController === 'function' ? new AbortController() : null;
-      let timedOut = false;
-      const timer = controller && timeoutMs > 0
-        ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs)
-        : null;
+      const maxAttempts = Math.max(1, 1 + Math.max(0, Math.min(2, Number(retries) || 0)));
+      let lastFailure = null;
 
-      try {
-        const res = await fetchImpl(OPENROUTER_CHAT_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`,
-            'HTTP-Referer': buildCleanCallbackUrl(locationObj?.href),
-            'X-Title': 'NEXUS-X Laboratorio Universal'
-          },
-          body: JSON.stringify({
-            model: String(model || DEFAULT_MODEL),
-            messages,
-            max_tokens: maxTokens,
-            temperature
-          }),
-          ...(controller ? { signal: controller.signal } : {}),
-          cache: 'no-store'
-        });
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        let timedOut = false;
+        const timer = controller && timeoutMs > 0
+          ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs)
+          : null;
 
-        if (res.status === 401) {
-          try { localStorageObj?.removeItem?.(API_KEY_STORAGE_KEY); } catch {}
-          lastStatus = 'Clave de OpenRouter revocada o inválida (HTTP 401). Volvé a conectar tu cuenta.';
-          renderOpenRouterUI();
-          return { ok: false, status: 401, revoked: true, error: lastStatus };
-        }
-        if (res.status === 429) {
-          lastStatus = 'Cuota temporal agotada en OpenRouter (HTTP 429). Reintentá en unos minutos.';
-          renderOpenRouterUI();
-          return { ok: false, status: 429, rateLimited: true, error: lastStatus };
-        }
-        if (!res.ok) {
-          const detail = await res.text().catch(() => '');
-          return { ok: false, status: res.status, error: `OpenRouter HTTP ${res.status}${detail ? ': ' + detail.slice(0, 140) : ''}` };
-        }
+        try {
+          const res = await fetchImpl(OPENROUTER_CHAT_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${apiKey}`,
+              'HTTP-Referer': buildCleanCallbackUrl(locationObj?.href),
+              'X-Title': 'NEXUS-X Laboratorio Universal'
+            },
+            body: JSON.stringify({
+              model: String(model || DEFAULT_MODEL),
+              messages,
+              max_tokens: maxTokens,
+              temperature
+            }),
+            ...(controller ? { signal: controller.signal } : {}),
+            cache: 'no-store'
+          });
 
-        const data = await res.json();
-        const raw = data?.choices?.[0]?.message?.content;
-        const answer = Array.isArray(raw)
-          ? raw.map(p => (typeof p === 'string' ? p : String(p?.text || ''))).join('').trim()
-          : String(raw || '').trim();
-        if (!answer) return { ok: false, error: 'OpenRouter devolvió una respuesta vacía.' };
-        return { ok: true, answer, model: data?.model || model, provider: 'openrouter' };
-      } catch (e) {
-        if (timedOut || e?.name === 'AbortError') {
-          return { ok: false, timedOut: true, error: 'Tiempo de espera agotado al consultar OpenRouter. Continuando con el motor local.' };
+          if (res.status === 401) {
+            try { localStorageObj?.removeItem?.(API_KEY_STORAGE_KEY); } catch {}
+            lastStatus = 'Clave de OpenRouter revocada o inválida (HTTP 401). Volvé a conectar tu cuenta.';
+            renderOpenRouterUI();
+            return { ok: false, status: 401, revoked: true, error: lastStatus };
+          }
+          if (res.status === 429) {
+            lastStatus = 'Cuota temporal agotada en OpenRouter (HTTP 429). Reintentá en unos minutos.';
+            renderOpenRouterUI();
+            return { ok: false, status: 429, rateLimited: true, error: lastStatus };
+          }
+          if (!res.ok) {
+            const detail = await res.text().catch(() => '');
+            lastFailure = { ok: false, status: res.status, error: `OpenRouter HTTP ${res.status}${detail ? ': ' + detail.slice(0, 140) : ''}` };
+            if ([408, 502, 503, 504].includes(res.status) && attempt < maxAttempts) continue;
+            return lastFailure;
+          }
+
+          const data = await res.json();
+          const raw = data?.choices?.[0]?.message?.content;
+          const answer = Array.isArray(raw)
+            ? raw.map(p => (typeof p === 'string' ? p : String(p?.text || ''))).join('').trim()
+            : String(raw || '').trim();
+          if (!answer) {
+            lastFailure = { ok: false, error: 'OpenRouter devolvió una respuesta vacía.' };
+            if (attempt < maxAttempts) continue;
+            return lastFailure;
+          }
+          return { ok: true, answer, model: data?.model || model, provider: 'openrouter' };
+        } catch (e) {
+          if (timedOut || e?.name === 'AbortError') {
+            lastFailure = { ok: false, timedOut: true, error: 'Tiempo de espera agotado al consultar OpenRouter. Continuando con el motor local.' };
+            if (attempt < maxAttempts) continue;
+            return lastFailure;
+          }
+          return { ok: false, error: 'Error de red con OpenRouter: ' + (e?.message || e) };
+        } finally {
+          if (timer) clearTimeout(timer);
         }
-        return { ok: false, error: 'Error de red con OpenRouter: ' + (e?.message || e) };
-      } finally {
-        if (timer) clearTimeout(timer);
       }
+      return lastFailure || { ok: false, error: 'No se pudo obtener respuesta de OpenRouter.' };
     }
 
     async function analyzeImageWithOpenRouter({
