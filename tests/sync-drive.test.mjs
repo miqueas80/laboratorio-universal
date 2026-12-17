@@ -270,7 +270,7 @@ test('Integración: cola atómica en documents-qr + syncNow con Drive appDataFol
   };
 
   const env = loadEnv(
-    ['core/security-ids.js', 'core/sync-outbox.js', 'core/sync-drive.js', 'core/documents-qr.js'],
+    ['core/security-ids.js', 'core/sync-outbox.js', 'core/sync-drive.js', 'core/qr.js', 'core/documents-qr.js'],
     { indexedDB, fetch: mockFetch }
   );
 
@@ -399,7 +399,7 @@ test('HTTP 401 por token expirado: detiene reintento silencioso, no incrementa a
   const mockFetch = async () => new Response(JSON.stringify({ error: { code: 401, message: 'Invalid Credentials' } }), { status: 401 });
 
   const env = loadEnv(
-    ['core/security-ids.js', 'core/sync-outbox.js', 'core/sync-drive.js', 'core/documents-qr.js'],
+    ['core/security-ids.js', 'core/sync-outbox.js', 'core/sync-drive.js', 'core/qr.js', 'core/documents-qr.js'],
     { indexedDB, fetch: mockFetch }
   );
 
@@ -533,7 +533,7 @@ test('DELETE remoto en appDataFolder: elimina doc_<scope>_<docId>.json (ignorand
   function makeDevice(dbName) {
     const devStorage = new Map();
     const env = loadEnv(
-      ['core/security-ids.js', 'core/sync-outbox.js', 'core/sync-drive.js', 'core/documents-qr.js'],
+      ['core/security-ids.js', 'core/sync-outbox.js', 'core/sync-drive.js', 'core/qr.js', 'core/documents-qr.js'],
       { indexedDB, fetch: mockFetch }
     );
     const state = { docs: [], inventory: [], docIndexReady: false, docSyncing: false };
