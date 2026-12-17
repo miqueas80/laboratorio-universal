@@ -26,7 +26,7 @@ const port=server.address().port;
 const profile=mkdtempSync(join(tmpdir(),'nexus-smoke-'));
 const debugPort=9223;
 const browser=spawn(chrome,[
-  '--headless=new','--no-sandbox','--disable-gpu',
+  '--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--remote-debugging-address=127.0.0.1',
   `--remote-debugging-port=${debugPort}`,`--user-data-dir=${profile}`,'about:blank'
 ] ,{stdio:['ignore','pipe','pipe']});
 let chromeLog='';
