@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {crc32} from './build-distribution.mjs';
+import {crc32,MODEL_BINARY} from './build-distribution.mjs';
 
 export function readStoredZip(buffer){
   const entries=new Map();
@@ -55,8 +55,12 @@ export function verifyDistribution(zipPath){
     const sha256=createHash('sha256').update(data).digest('hex');
     if(sha256!==file.sha256||data.length!==file.bytes) throw new Error(`Hash o tamaño distinto en ${file.path}`);
   }
+  const variant=manifest.variant||'full';
+  const modelFiles=[...entries.keys()].filter(name=>MODEL_BINARY.test(name));
+  if(variant==='lite'&&modelFiles.length) throw new Error(`La variante lite contiene modelos pesados: ${modelFiles.join(', ')}`);
+  if(variant==='full'&&modelFiles.length===0) throw new Error('La variante completa no contiene modelos');
   const sha256=createHash('sha256').update(zip).digest('hex');
-  return {files:entries.size,bytes:zip.length,sha256};
+  return {files:entries.size,bytes:zip.length,sha256,variant,modelFiles:modelFiles.length};
 }
 
 const isMain=process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href;
@@ -64,6 +68,6 @@ if(isMain){
   const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
   const zipPath=process.argv[2]?resolve(process.argv[2]):join(root,'dist','NEXUS-X-Universal.zip');
   const result=verifyDistribution(zipPath);
-  console.log(`Paquete válido: ${result.files} archivos, ${result.bytes} bytes`);
+  console.log(`Paquete válido (${result.variant}): ${result.files} archivos, ${result.bytes} bytes, ${result.modelFiles} modelos`);
   console.log(`SHA-256: ${result.sha256}`);
 }

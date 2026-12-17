@@ -39,3 +39,12 @@ Verificá manualmente en navegador/Android el arranque, creación y edición, im
 ## Derechos
 
 La licencia actual del software (`LICENSE`) reserva los derechos al titular. El titular debe autorizar su utilización o redistribución a otras instituciones. Se conservan las atribuciones y licencias de componentes de terceros.
+
+## Distribución limpia (Etapa 4)
+
+Dos variantes reproducibles, ambas con 0 registros, 0 documentos y 0 ubicaciones precargadas:
+
+- **Completa**: `npm run build:distribution` → `dist/NEXUS-X-Universal.zip` (incluye modelos de visión y voz, ~114 MB).
+- **Liviana**: `npm run build:distribution:lite` → `dist/NEXUS-X-Universal-Lite.zip` (sin binarios de modelos; Lens/voz locales quedan degradados hasta preparar modelos).
+
+Verificar cualquiera con `npm run verify:distribution -- dist/<archivo>.zip`. Cada ZIP trae `DISTRIBUTION-MANIFEST.json` con variante y SHA-256 por archivo, más el `.sha256` del paquete.
