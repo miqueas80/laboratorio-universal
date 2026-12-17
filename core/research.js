@@ -3,7 +3,7 @@
   'use strict';
 
   function createResearchModule(ctx, deps) {
-    const { DOM, $, $$, state, WEB_TIMEOUT, toast, fetchTimeout } = ctx;
+    const { DOM, $, $$, state, WEB_TIMEOUT, toast, fetchTimeout, readJsonStorage, writeStorage } = ctx;
     const { searchLocal, openItem } = deps;
     const { escapeHtml, norm, safeExternalUrl } = root.NexusSecurityIds;
 
