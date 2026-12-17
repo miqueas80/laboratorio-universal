@@ -561,7 +561,7 @@
       btn.onclick = () => (voiceMonitoring ? stopVoiceRecognition() : startVoiceRecognition());
       $('#voicePermissionBtn').onclick = () => startVoiceRecognition();
       $('#voiceSpeakBtn').onclick = () => speakText('El sistema está listo. Decime una orden.');
-      $('#lensSaveReferenceBtn').onclick = saveLensVisualReference;
+      $('#lensSaveReferenceBtn').onclick = ctx.saveLensVisualReference;
       globalThis.addEventListener?.('nexus-offline-status', event => {
         if (event.detail.part === 'lens') {
           const d = event.detail;

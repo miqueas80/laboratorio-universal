@@ -28,3 +28,8 @@ test('voice.js va antes que lens-voice.js en index y service worker',()=>{
  assert.ok(index.indexOf('core/voice.js')<index.indexOf('core/lens-voice.js'));
  assert.ok(sw.includes("'./core/voice.js'"));
 });
+test('initVoice no rompe el arranque por referencias a Lens',()=>{
+ const voice=readFileSync(resolve(root,'core/voice.js'),'utf8');
+ assert.ok(!/(?<![\w.])saveLensVisualReference/.test(voice));
+ assert.match(voice,/ctx\.saveLensVisualReference/);
+});
