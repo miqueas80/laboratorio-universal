@@ -91,7 +91,7 @@ try{
   await waitForText('NEXUS-X');
   const inventory=await evaluate('document.querySelector("#statInventory")?.textContent?.trim()');
   if(inventory!=='0') throw new Error(`Arranque limpio esperado con 0 registros; se leyó: ${inventory}`);
-  await evaluate('navigator.serviceWorker.ready.then(()=>true)');
+  await evaluate('Promise.race([navigator.serviceWorker.ready.then(()=>true),new Promise((_,rej)=>setTimeout(()=>rej(new Error("serviceWorker.ready timeout")),15000))])');
   await sleep(1500);
   // E2E de arranque con datos sintéticos: el dashboard debe mostrarlos tras recargar.
   await evaluate(`localStorage.setItem('nexus-x-institutional:%2F:nexus_x_inventory_v1', JSON.stringify([{id:'NEXUS-X-0001',record:1,name:'PRUEBA Agua sintética',formula:'H2O',location:'Armario PRUEBA A1'}]))`);
