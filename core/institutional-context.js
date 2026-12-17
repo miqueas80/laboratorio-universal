@@ -328,6 +328,9 @@
     }
 
     function setView(name) {
+      // Privacidad y batería: ninguna cámara queda encendida fuera de su módulo.
+      if (name !== 'lens') ctx.stopLensCamera?.();
+      if (name !== 'qr') ctx.stopQr?.();
       state.view = name;
       $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
       $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === name));
