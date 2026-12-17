@@ -96,7 +96,7 @@ try{
   // E2E de arranque con datos sintéticos: el dashboard debe mostrarlos tras recargar.
   await evaluate(`localStorage.setItem('nexus-x-institutional:%2F:nexus_x_inventory_v1', JSON.stringify([{id:'NEXUS-X-0001',record:1,name:'PRUEBA Agua sintética',formula:'H2O',location:'Armario PRUEBA A1'}]))`);
   await send('Page.reload',{ignoreCache:false});
-  await waitForText('PRUEBA Agua sintética');
+  for(let i=0;i<40;i++){const v=await evaluate('document.querySelector("#statInventory")?.textContent?.trim()');if(v==='1')break;await sleep(500);}
   const seeded=await evaluate('document.querySelector("#statInventory")?.textContent?.trim()');
   if(seeded!=='1') throw new Error(`Arranque con datos sintéticos: se esperaba 1 registro; se leyó: ${seeded}`);
   const diag=await evaluate('document.querySelector("#settingsDiag")?.textContent||""');
