@@ -19,7 +19,18 @@ No añadas documentos de la escuela ni inventarios al paquete universal: esos da
 
 ## Pruebas
 
-Ejecutá `npm test` con Node.js (sin instalar dependencias) para comprobar que no se empacan contenidos institucionales. Verificá manualmente en navegador/Android el arranque, creación y edición, importación, persistencia tras recarga, QR, voz, Lens, modo avión y PWA.
+Ejecutá `npm test` con Node.js 20 o superior (sin instalar dependencias) para comprobar que no se empacan contenidos institucionales.
+
+Para generar el paquete de distribución reproducible:
+
+```bash
+npm run build:distribution
+npm run verify:distribution
+```
+
+Eso crea `dist/NEXUS-X-Universal.zip` y su `SHA-256`, excluyendo tests, scripts y CI. GitHub Actions ejecuta las pruebas, un smoke test en Chromium con recarga offline y la verificación del paquete en cada cambio.
+
+Verificá manualmente en navegador/Android el arranque, creación y edición, importación, persistencia tras recarga, QR, voz, Lens, modo avión y PWA.
 
 ## Advertencia sobre historial
 
