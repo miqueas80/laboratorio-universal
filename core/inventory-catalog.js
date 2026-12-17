@@ -5,7 +5,7 @@
   function createInventoryCatalogModule(ctx) {
     const {
       DOM, $, $$, state, health, CATALOG_URL, INVENTORY_RECOVERY_KEY, WEB_TIMEOUT,
-      readStorage, writeStorage, readJsonStorage, toast, showModal, hideModal,
+      readStorage, readStorageStrict, writeStorage, readJsonStorage, toast, showModal, hideModal,
       saveActivity, download, fetchTimeout, setView
     } = ctx;
 
@@ -542,7 +542,18 @@
     }
 
     function toggleFavorite(id) {
-      const next = new Set(state.favorites);
+      // Releer el estado actual para no pisar cambios de otra pestaña.
+      let current;
+      try {
+        const raw = readStorageStrict('nexus_x_favorites_v1');
+        current = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(current)) throw new Error('Favoritos locales no válidos');
+      } catch (e) {
+        readJsonStorage('nexus_x_favorites_v1', []);
+        toast('No se guardó el favorito: ' + e.message);
+        return false;
+      }
+      const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       try {

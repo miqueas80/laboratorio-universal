@@ -55,6 +55,12 @@
       catch (e) { storageFailure(e); return null; }
     }
 
+    // Lectura estricta: un error de acceso nunca se confunde con "no hay datos".
+    function readStorageStrict(key) {
+      try { return installationStore.getItem(key); }
+      catch (e) { throw new Error(storageFailure(e), { cause: e }); }
+    }
+
     function writeStorage(key, value) {
       try { installationStore.setItem(key, value); health.storage = 'disponible'; }
       catch (e) { throw new Error(storageFailure(e), { cause: e }); }
@@ -66,10 +72,25 @@
     }
 
     function readJsonStorage(key, fallback) {
+      let raw;
       try {
-        const raw = readStorage(key);
-        return raw ? JSON.parse(raw) : fallback;
+        raw = readStorageStrict(key);
       } catch {
+        return fallback;
+      }
+      if (!raw) return fallback;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        // Preservar el contenido corrupto antes de que cualquier guardado lo pise.
+        health.errors.push({ domain: 'Storage', message: 'Datos locales no válidos en ' + key + '; se preservó una copia.', at: new Date().toISOString() });
+        health.errors = health.errors.slice(-20);
+        try {
+          const backupKey = key + '_corrupt_backup_v1';
+          if (installationStore.getItem(backupKey) === null) {
+            installationStore.setItem(backupKey, raw);
+          }
+        } catch {}
         return fallback;
       }
     }
@@ -359,6 +380,7 @@
       state,
       storageFailure,
       readStorage,
+      readStorageStrict,
       writeStorage,
       removeStorage,
       readJsonStorage,
