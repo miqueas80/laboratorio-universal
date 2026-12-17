@@ -18,6 +18,7 @@ function fixture(){
   write('inventory.json',JSON.stringify({recordCount:0,records:[]}));
   write('catalogo_maestro.json',JSON.stringify({sheets:{Hoja1:{rows:[]}}}));
   write('documents-manifest.json',JSON.stringify({documents:[]}));
+  write('offline/v1/vision/mobileclip-s0.onnx','modelo');
   write('tests/no-va.test.mjs','test');
   write('scripts/no-va.mjs','script');
   write('.github/workflows/ci.yml','ci');

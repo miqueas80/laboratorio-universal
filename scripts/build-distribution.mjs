@@ -5,10 +5,14 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 
 export const EXCLUDED_DIRS=new Set(['.git','.github','dist','node_modules','scripts','tests']);
 export const EXCLUDED_FILES=new Set(['package.json','package-lock.json','.gitignore']);
+// Binarios pesados de modelos: solo van en la variante completa.
+export const MODEL_BINARY=/^offline\/v1\/(vision|voice)\/.*\.(onnx|wasm|tar\.gz)$/;
+export const VARIANTS={full:{suffix:'',includeModels:true},lite:{suffix:'-Lite',includeModels:false}};
 const FIXED_DOS_TIME=0;
 const FIXED_DOS_DATE=((2026-1980)<<9)|(12<<5)|17;
 
-export function listDistributionFiles(root,excludeDir=null){
+export function listDistributionFiles(root,excludeDir=null,variant='full'){
+  const includeModels=VARIANTS[variant]?.includeModels??true;
   const files=[];
   const walk=dir=>{
     for(const entry of readdirSync(dir,{withFileTypes:true})){
@@ -16,7 +20,7 @@ export function listDistributionFiles(root,excludeDir=null){
       const rel=relative(root,abs).split(sep).join('/');
       if(entry.isDirectory()){
         if(!EXCLUDED_DIRS.has(entry.name) && !entry.name.startsWith('dist-') && resolve(abs)!==excludeDir) walk(abs);
-      }else if(entry.isFile() && !EXCLUDED_FILES.has(rel)){
+      }else if(entry.isFile() && !EXCLUDED_FILES.has(rel) && (includeModels || !MODEL_BINARY.test(rel))){
         files.push(rel);
       }
     }
@@ -83,12 +87,14 @@ export function createStoredZip(entries){
   return Buffer.concat([...chunks,...central,end]);
 }
 
-export function buildDistribution(root,outDir=join(root,'dist')){
-  const names=listDistributionFiles(root,resolve(outDir));
+export function buildDistribution(root,outDir=join(root,'dist'),variant='full'){
+  if(!VARIANTS[variant]) throw new Error(`Variante desconocida: ${variant}`);
+  const names=listDistributionFiles(root,resolve(outDir),variant);
   const entries=names.map(name=>({name,data:readFileSync(join(root,name))}));
   const manifest={
     product:'NEXUS-X — Edición Institucional',
     generatedFrom:'main',
+    variant,
     files:entries.map(({name,data})=>({
       path:name,
       bytes:data.length,
@@ -100,16 +106,19 @@ export function buildDistribution(root,outDir=join(root,'dist')){
   const zip=createStoredZip(entries);
   const sha256=createHash('sha256').update(zip).digest('hex');
   mkdirSync(outDir,{recursive:true});
-  const zipPath=join(outDir,'NEXUS-X-Universal.zip');
+  const zipName=`NEXUS-X-Universal${VARIANTS[variant].suffix}.zip`;
+  const zipPath=join(outDir,zipName);
   writeFileSync(zipPath,zip);
-  writeFileSync(zipPath+'.sha256',`${sha256}  NEXUS-X-Universal.zip\n`);
-  return {zipPath,sha256,files:entries.map(entry=>entry.name),bytes:zip.length};
+  writeFileSync(zipPath+'.sha256',`${sha256}  ${zipName}\n`);
+  return {zipPath,sha256,variant,files:entries.map(entry=>entry.name),bytes:zip.length};
 }
 
 const isMain=process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href;
 if(isMain){
   const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-  const result=buildDistribution(root);
+  const variant=process.argv.includes('--lite')?'lite':'full';
+  const result=buildDistribution(root,join(root,'dist'),variant);
+  console.log(`Variante: ${result.variant}`);
   console.log(`ZIP: ${result.zipPath}`);
   console.log(`Archivos: ${result.files.length}`);
   console.log(`Bytes: ${result.bytes}`);
