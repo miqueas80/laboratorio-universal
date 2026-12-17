@@ -24,6 +24,8 @@ jobs:
       - name: Ejecutar pruebas
         run: npm test
 
+      - name: Instalar Chrome
+        uses: browser-actions/setup-chrome@v1 
       - name: Smoke test en Chromium con recarga offline
         run: npm run smoke:browser
 
