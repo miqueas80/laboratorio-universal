@@ -1,0 +1,45 @@
+name: CI Laboratorio Universal
+
+on:
+  push:
+    branches: [main, "mejora/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Ejecutar pruebas
+        run: npm test
+
+      - name: Smoke test en Chromium con recarga offline
+        run: npm run smoke:browser
+
+      - name: Construir paquete de distribución
+        run: npm run build:distribution
+
+      - name: Verificar paquete y hash
+        run: |
+          npm run verify:distribution
+          cd dist && sha256sum -c NEXUS-X-Universal.zip.sha256
+
+      - name: Guardar paquete verificado
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-X-Universal-${{ github.sha }}
+          path: |
+            dist/NEXUS-X-Universal.zip
+            dist/NEXUS-X-Universal.zip.sha256
+          if-no-files-found: error
