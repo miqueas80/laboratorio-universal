@@ -49,7 +49,11 @@
         return { ok: false, enabled: true, offline: true };
       }
       ctx.handleConnectivityRestored?.().catch(() => {});
-      if (!silent) toast('Internet activado.');
+      ctx.renderOpenRouterUI?.();
+      if (source === 'ui' && ctx.isOpenRouterConnected && !ctx.isOpenRouterConnected() && ctx.startOpenRouterAuth) {
+        if (!silent) toast('Internet activado. Conectando OpenRouter…');
+        ctx.startOpenRouterAuth().catch(() => {});
+      } else if (!silent) toast('Internet activado.');
       if (runLastQuery && state.lastQuery) ctx.runWeb(state.lastQuery).catch(() => {});
       return { ok: true, enabled: true, source };
     }
