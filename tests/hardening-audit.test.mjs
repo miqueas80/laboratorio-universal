@@ -316,7 +316,7 @@ test('4) Comportamiento XSS en DOM: sustancia, nota, IA, archivo, web y OCR/QR n
     'core/inventory-domain.js',
     'core/calendar-domain.js',
     'core/inventory-catalog.js',
-    'core/documents-qr.js',
+    'core/qr.js', 'core/documents-qr.js',
     'core/calendar.js',
     'core/agent-calendar.js',
     'core/voice.js',
@@ -754,8 +754,8 @@ test('9) Hash SHA-256 de recursos CORE exige subir VERSION en sw.js cuando cambi
    *    node -e "const fs=require('fs'),c=require('crypto'),sw=fs.readFileSync('sw.js','utf8'),core=[...sw.match(/const CORE=\\[([\\s\\S]*?)\\];/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).filter(p=>p!=='./');const h=c.createHash('sha256');for(const r of core){h.update(r+'\\n');h.update(fs.readFileSync(r.replace(/^\\.\\//,'')));}console.log(h.digest('hex'));"
    * 3. Actualizar EXPECTED_SW_VERSION y EXPECTED_CORE_SHA256 abajo.
    */
-  const EXPECTED_SW_VERSION = '2026.12.17-calendar-module-v12';
-  const EXPECTED_CORE_SHA256 = '04de8fc60f3367ff7ae4e52a61321354b850fd108a37710e621bfec6baf60379';
+  const EXPECTED_SW_VERSION = '2026.12.17-qr-module-v13';
+  const EXPECTED_CORE_SHA256 = 'cf57d8790015099665ccb679cca79c9d32bd61715c2bfeb1ce8580dd0a1ce731';
 
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const swMatch = swSrc.match(/const\s+VERSION\s*=\s*'([^']+)'/);
