@@ -119,6 +119,7 @@ globalThis.__NEXUS_INT__ = {
     'core/documents-qr.js',
     'core/voice.js',
     'core/lens-voice.js',
+    'core/calendar.js',
     'core/agent-calendar.js'
   ]) {
     vm.runInContext(readFileSync(resolve(root, rel), 'utf8'), context, { filename: rel });
