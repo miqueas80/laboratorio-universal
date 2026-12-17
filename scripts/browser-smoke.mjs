@@ -93,12 +93,20 @@ try{
   if(inventory!=='0') throw new Error(`Arranque limpio esperado con 0 registros; se leyó: ${inventory}`);
   await evaluate('navigator.serviceWorker.ready.then(()=>true)');
   await sleep(1500);
+  // E2E de arranque con datos sintéticos: el dashboard debe mostrarlos tras recargar.
+  await evaluate(`localStorage.setItem('nexus-x-institutional:%2F:nexus_x_inventory_v1', JSON.stringify([{id:'NEXUS-X-0001',record:1,name:'PRUEBA Agua sintética',formula:'H2O',location:'Armario PRUEBA A1'}]))`);
+  await send('Page.reload',{ignoreCache:false});
+  await waitForText('PRUEBA Agua sintética');
+  const seeded=await evaluate('document.querySelector("#statInventory")?.textContent?.trim()');
+  if(seeded!=='1') throw new Error(`Arranque con datos sintéticos: se esperaba 1 registro; se leyó: ${seeded}`);
+  const diag=await evaluate('document.querySelector("#settingsDiag")?.textContent||""');
+  if(diag.includes('"boot": "ERROR"')) throw new Error('El arranque reportó boot ERROR con datos sintéticos');
   await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
   await send('Page.reload',{ignoreCache:false});
   await waitForText('NEXUS-X');
   const offlineInventory=await evaluate('document.querySelector("#statInventory")?.textContent?.trim()');
-  if(offlineInventory!=='0') throw new Error(`Recarga offline inesperada; registros: ${offlineInventory}`);
-  console.log('Smoke Chromium OK: arranque limpio con 0 registros y recarga offline.');
+  if(offlineInventory!=='1') throw new Error(`Recarga offline inesperada; registros: ${offlineInventory}`);
+  console.log('Smoke Chromium OK: arranque limpio, datos sintéticos en dashboard y recarga offline.');
 }finally{
   socket.close();
   browser.kill('SIGTERM');
