@@ -606,6 +606,7 @@ test('Voz natural es-AR: recordatorios/notas locales, voseo argentino y derivaci
     externalRequests: new Set(),
     writeStorage: (k, v) => storage.set(k, String(v)),
     readJsonStorage: (k, d) => (storage.has(k) ? JSON.parse(storage.get(k)) : d),
+    readStorageStrict: k => (storage.has(k) ? storage.get(k) : null),
     toast() {},
     showModal() {},
     saveActivity() {},

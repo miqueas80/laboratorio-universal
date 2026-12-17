@@ -6,7 +6,8 @@ import {dirname,extname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const chrome=process.env.CHROME_BIN||'google-chrome';
+import {existsSync} from 'node:fs';
+const chrome=process.env.CHROME_BIN||['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(c=>existsSync('/usr/bin/'+c))||'google-chrome';
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.wasm':'application/wasm'};
 
 const server=createServer((req,res)=>{
@@ -25,9 +26,13 @@ const port=server.address().port;
 const profile=mkdtempSync(join(tmpdir(),'nexus-smoke-'));
 const debugPort=9223;
 const browser=spawn(chrome,[
-  '--headless=new','--no-sandbox','--disable-gpu',
+  '--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--remote-debugging-address=127.0.0.1',
   `--remote-debugging-port=${debugPort}`,`--user-data-dir=${profile}`,'about:blank'
-],{stdio:'ignore'});
+] ,{stdio:['ignore','pipe','pipe']});
+let chromeLog='';
+browser.stdout.on('data',d=>chromeLog+=d);
+browser.stderr.on('data',d=>chromeLog+=d);
+browser.on('error',e=>{console.error('No se pudo abrir Chrome ('+chrome+'): '+e.message);process.exit(1);});
 
 const sleep=ms=>new Promise(resolvePromise=>setTimeout(resolvePromise,ms));
 async function waitForTarget(){
@@ -39,7 +44,7 @@ async function waitForTarget(){
     }catch{}
     await sleep(200);
   }
-  throw new Error('Chrome no abrió el puerto de depuración');
+  throw new Error('Chrome no abrió el puerto de depuración. Salida: '+chromeLog.slice(-500));
 }
 
 let nextId=1;
