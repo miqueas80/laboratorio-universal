@@ -117,7 +117,7 @@ globalThis.__NEXUS_TEST__ = {
     'core/inventory-domain.js',
     'core/calendar-domain.js',
     'core/institutional-context.js',
-    'core/inventory-catalog.js',
+    'core/research.js', 'core/inventory-catalog.js',
     'core/qr.js', 'core/documents-qr.js',
     'core/voice.js',
     'core/lens-voice.js',
