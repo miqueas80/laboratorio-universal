@@ -226,6 +226,7 @@ test('Integración ActionRegistry + nexusAgentTurn: hardware ESP32, Voice V4 y c
     'core/calendar-domain.js',
     'offline/voice-language.js',
     'hardware/bridge.js',
+    'core/calendar.js',
     'core/agent-calendar.js'
   ]);
 
@@ -334,6 +335,7 @@ test('Comandos de voz de modo internet (ON/OFF): variantes, disparo de handler U
     'core/calendar-domain.js',
     'offline/voice-language.js',
     'hardware/bridge.js',
+    'core/calendar.js',
     'core/agent-calendar.js'
   ]);
 
@@ -471,6 +473,7 @@ test('Comando de voz sincronizar documentos con Google Drive: variantes, avisos 
     'core/calendar-domain.js',
     'offline/voice-language.js',
     'hardware/bridge.js',
+    'core/calendar.js',
     'core/agent-calendar.js'
   ]);
 
@@ -579,6 +582,7 @@ test('Voz natural es-AR: recordatorios/notas locales, voseo argentino y derivaci
     'core/calendar-domain.js',
     'offline/voice-language.js',
     'hardware/bridge.js',
+    'core/calendar.js',
     'core/agent-calendar.js'
   ]);
 

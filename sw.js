@@ -1,6 +1,6 @@
 'use strict';
 // Incrementar VERSION junto con APP_VERSION cuando cambie cualquier recurso CORE.
-const VERSION='2026.12.17-boot-fix-v11';
+const VERSION='2026.12.17-calendar-module-v12';
 importScripts('./offline/assets.js');
 const SCOPE=new URL(self.registration.scope);
 const PREFIX='nexus-x-shell:'+encodeURIComponent(SCOPE.pathname)+':';
@@ -9,7 +9,7 @@ const CORE=['./','./index.html','./styles.css','./privacidad.html','./app.js','.
  './icon-192.png','./icon-512.png','./inventory.json','./catalogo_maestro.json','./documents-manifest.json','./document-worker.js',
  './jszip.min.js','./xlsx.full.min.js','./jsQR.js',
  './pdf.mjs','./pdf.worker.mjs','./core/security-ids.js','./core/inventory-domain.js','./core/calendar-domain.js',
- './core/institutional-context.js','./core/inventory-catalog.js','./core/documents-qr.js','./core/sync-outbox.js','./core/sync-drive.js','./core/ai-openrouter.js','./core/experiments-teacher.js','./core/voice.js','./core/lens-voice.js','./core/hardware-panel.js','./core/agent-calendar.js',
+ './core/institutional-context.js','./core/inventory-catalog.js','./core/documents-qr.js','./core/sync-outbox.js','./core/sync-drive.js','./core/ai-openrouter.js','./core/experiments-teacher.js','./core/voice.js','./core/lens-voice.js','./core/hardware-panel.js','./core/calendar.js','./core/agent-calendar.js',
  './offline/assets.js','./offline/core.js','./offline/knowledge.js','./offline/voice-language.js',
  './hardware/bridge.js','./hardware/monitor.js','./hardware/monitor-ui.js',
  './offline/vision-worker.js','./offline/ocr-worker.js','./offline/audio-worklet.js',
