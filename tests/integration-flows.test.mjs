@@ -117,6 +117,7 @@ globalThis.__NEXUS_INT__ = {
     'core/institutional-context.js',
     'core/inventory-catalog.js',
     'core/documents-qr.js',
+    'core/voice.js',
     'core/lens-voice.js',
     'core/agent-calendar.js'
   ]) {
