@@ -5,7 +5,7 @@
   function createAgentCalendarModule(ctx) {
     const {
       $, $$, navigator, state, health, externalRequests,
-      writeStorage, readJsonStorage, toast, showModal, saveActivity,
+      writeStorage, readStorageStrict, readJsonStorage, toast, showModal, saveActivity,
       setView, updateNetworkStatus
     } = ctx;
 
@@ -143,10 +143,29 @@
       return saveLocalNotes(merged);
     }
 
-    function calendarEvents() { return filterValidCalendarEvents(readJsonStorage(CAL_KEY, [])); }
+    let lastCalendarRaw;
+    function calendarEvents() {
+      let raw;
+      try { raw = readStorageStrict(CAL_KEY); }
+      catch { lastCalendarRaw = undefined; return []; }
+      lastCalendarRaw = raw;
+      if (!raw) return [];
+      try { return filterValidCalendarEvents(JSON.parse(raw)); }
+      catch {
+        // readJsonStorage preserva la copia corrupta; acá solo se devuelve vacío en lectura.
+        readJsonStorage(CAL_KEY, []);
+        return [];
+      }
+    }
     function saveCalendarEvents(events) {
       validateCalendarEvents(events);
-      writeStorage(CAL_KEY, JSON.stringify(events));
+      const currentRaw = readStorageStrict(CAL_KEY);
+      if (lastCalendarRaw !== undefined && currentRaw !== lastCalendarRaw) {
+        throw new Error('El calendario cambió en otra pestaña. Recargá antes de guardar para no sobrescribirlo.');
+      }
+      const raw = JSON.stringify(events);
+      writeStorage(CAL_KEY, raw);
+      lastCalendarRaw = raw;
       ctx.renderMiniCalendar?.();
     }
 

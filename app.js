@@ -5,7 +5,7 @@ if (!DOM || typeof DOM.querySelector !== 'function') throw new Error('NEXUS-X re
 
 const INSTALL_SCOPE = encodeURIComponent(new URL('./', location.href).pathname);
 const STORE_PREFIX = 'nexus-x-institutional:' + INSTALL_SCOPE + ':';
-const APP_VERSION = '2026.12.02-experiments-docs-v7';
+const APP_VERSION = '2026.12.17-data-robustness-v8';
 
 const { canonicalId, validId, qrExtractId, normalizeLensNexusCode } = globalThis.NexusSecurityIds || (() => { throw new Error('Falta core/security-ids.js'); })();
 const { validateInventory, normalizeRecord, commitInventorySnapshot, restoreInventorySnapshot } = globalThis.NexusInventoryDomain || (() => { throw new Error('Falta core/inventory-domain.js'); })();
@@ -25,7 +25,7 @@ const ctx = globalThis.NexusInstitutionalContext.createInstitutionalContext({
 const {
  $, $$, state, health, installationStore, DB_KEY, DOC_DB, DOC_STORE,
  INVENTORY_RECOVERY_KEY, MASTER_URL,
- readStorage, writeStorage, readJsonStorage, toast, hideModal,
+ readStorage, readStorageStrict, writeStorage, readJsonStorage, toast, hideModal,
  initAccessibility, updateNetworkStatus, saveActivity, download,
  fetchTimeout, setView, renderRepoLabel, bindCrossTabSync
 } = ctx;
@@ -38,7 +38,7 @@ function saveInventory(records = state.inventory, { backup = false } = {}) {
    expectedRaw: state.inventoryRaw ?? null,
    readOnly: state.inventoryReadOnly,
    backup,
-   readStorage,
+   readStorage: readStorageStrict,
    writeStorage,
    dbKey: DB_KEY,
    recoveryKey: INVENTORY_RECOVERY_KEY
@@ -55,7 +55,18 @@ function saveInventory(records = state.inventory, { backup = false } = {}) {
 }
 
 async function loadMaster({ restore = false } = {}) {
- const raw = readStorage(DB_KEY);
+ let raw;
+ try {
+  raw = readStorageStrict(DB_KEY);
+ } catch (e) {
+  // Sin lectura confiable no se instala una base vacía ni se pisa nada.
+  state.inventoryReadOnly = true;
+  state.inventoryError = 'No se pudo leer el inventario local; no se modificó ningún dato. ' + e.message;
+  health.errors.push({ domain: 'Inventory', message: state.inventoryError });
+  toast(state.inventoryError);
+  renderAll();
+  return false;
+ }
  state.inventoryRaw = raw;
  state.inventoryReadOnly = health.storage === 'error';
  if (raw !== null && !restore) {
@@ -107,7 +118,8 @@ async function restoreMaster() {
 }
 
 function restoreInventoryBackup() {
- const raw = readStorage(INVENTORY_RECOVERY_KEY);
+ let raw;
+ try { raw = readStorageStrict(INVENTORY_RECOVERY_KEY); } catch (e) { return toast('No se pudo leer la copia anterior: ' + e.message); }
  if (raw === null) return toast('No hay una copia anterior disponible.');
  try {
   const records = JSON.parse(raw);
@@ -116,7 +128,7 @@ function restoreInventoryBackup() {
   const restored = restoreInventorySnapshot({
    rawBackup: raw,
    expectedRaw: state.inventoryRaw,
-   readStorage,
+   readStorage: readStorageStrict,
    writeStorage,
    dbKey: DB_KEY,
    recoveryKey: INVENTORY_RECOVERY_KEY,
