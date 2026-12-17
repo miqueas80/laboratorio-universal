@@ -1,4 +1,4 @@
-/* NEXUS-X · Módulo de investigación: grafo, laboratorios, IA y búsqueda web opcional. */
+/* NEXUS-X · Módulo de investigación (relanzar CI tras smoke colgado): grafo, laboratorios, IA y búsqueda web opcional. */
 (function (root) {
   'use strict';
 
